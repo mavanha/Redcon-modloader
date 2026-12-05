@@ -1,0 +1,35 @@
+{
+  // Target any player#* or fort_setup#* internal ID from res/game
+  "target": "fort_setup#s1",
+  "name": "973rd Heavy Siege Battery (Modded)",
+  "hp": 600,
+  "soldiers": 4,
+  "ammo": 32,
+  "power": 18,
+
+  // ASCII Grid Layout (width * height must be <= 32 cells):
+  //   . = Empty
+  //   U = Utility / Indoor room slot (Green)
+  //   W = Weapon slot (Red)
+  //   Y = Universal slot - Weapon OR Utility (Yellow)
+  //   S = Special / Heavy slot (Blue)
+  "grid": [
+    ".W.W.",
+    "UYYYW"
+  ],
+
+  // Starting rooms placed on the grid (0-indexed x, y from top-left)
+  "rooms": [
+    { "x": 1, "y": 0, "room": "room#mortar_s",    "level": 0 },
+    { "x": 3, "y": 0, "room": "room#cannon",      "level": 0 },
+    { "x": 0, "y": 1, "room": "room#nuclear_gen", "level": 0 },
+    { "x": 2, "y": 1, "room": "room#cannon_small","level": 1 },
+    { "x": 4, "y": 1, "room": "room#cannon_small","level": 1 }
+  ],
+
+  // Up to 4 perks (internal perk#* IDs)
+  "perks": [
+    "perk#autoloaders",
+    "perk#superconcrete"
+  ]
+}

@@ -1,0 +1,31 @@
+{
+  // Supply Depot (8th campaign mission)
+  "target": "fort_setup#x8",
+  "name": "Modded Supply Fortress",
+  "hp": 900,
+  "soldiers": 5,
+  "ammo": 36,
+  "power": 24,
+
+  // Custom 5x2 fort layout (10 cells <= 32 cap):
+  //   . = Empty, U = Utility, W = Weapon, Y = Universal, S = Special
+  "grid": [
+    "W.W.W",
+    "UYYYW"
+  ],
+
+  "rooms": [
+    { "x": 0, "y": 0, "room": "room#mortar_s",    "level": 0 },
+    { "x": 2, "y": 0, "room": "room#cannon",      "level": 1 },
+    { "x": 4, "y": 0, "room": "room#rocket_n",    "level": 0 },
+    { "x": 0, "y": 1, "room": "room#nuclear_gen", "level": 0 },
+    { "x": 2, "y": 1, "room": "room#infirmary",   "level": 0 },
+    { "x": 3, "y": 1, "room": "room#cannon_small","level": 1 },
+    { "x": 4, "y": 1, "room": "room#cannon_small","level": 1 }
+  ],
+
+  "perks": [
+    "perk#autoloaders",
+    "perk#superconcrete"
+  ]
+}

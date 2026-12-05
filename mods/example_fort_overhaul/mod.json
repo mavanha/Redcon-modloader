@@ -1,0 +1,7 @@
+{
+  "name": "Example Custom Fort Pack",
+  "author": "Community",
+  "version": "1.0.0",
+  "description": "Demonstrates custom fort grid layouts, starting rooms, turrets, and perks. Flip enabled to true to activate!",
+  "enabled": true
+}

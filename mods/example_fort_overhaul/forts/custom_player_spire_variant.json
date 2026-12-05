@@ -1,0 +1,89 @@
+{
+  "new_player_fort": true,
+  "id": "player#custom_siege_spire",
+  "name": "FORT SPIRE (SIEGE MOD)",
+  "description": "Custom 5x5 Siege Layout (Modded)",
+  "price": 0,
+  "parent_family": 3,
+  "copy_scene_from": "player#spire_d",
+  "auto_silhouette": true,
+  "replace_silhouette": true,
+  "silhouette": [
+    {
+      "rect": 126,
+      "w": 45,
+      "h": 342,
+      "x": 518,
+      "y": 171,
+      "sx": 1,
+      "sy": 1,
+      "z": -899
+    },
+    {
+      "rect": 126,
+      "w": 45,
+      "h": 342,
+      "x": 518,
+      "y": 504,
+      "sx": 1,
+      "sy": 1,
+      "z": -899
+    },
+    {
+      "rect": 96,
+      "w": 261,
+      "h": 26,
+      "x": 348,
+      "y": -28,
+      "sx": 1,
+      "sy": 1,
+      "z": -898
+    },
+    {
+      "rect": 96,
+      "w": 261,
+      "h": 26,
+      "x": 132,
+      "y": -32,
+      "sx": 1,
+      "sy": 1,
+      "z": -897
+    },
+    {
+      "rect": 125,
+      "w": 250,
+      "h": 27,
+      "x": 128,
+      "y": 656,
+      "sx": 1,
+      "sy": 1,
+      "z": -896
+    }
+  ],
+  "hp": 1400,
+  "soldiers": 10,
+  "ammo": 40,
+  "power": 30,
+  "grid": [
+    "YYYYW",
+    "YYYYW",
+    "UUUYW",
+    "UUUYW",
+    "UUUYW",
+    "UUUYW"
+  ],
+  "turret_mounts": [
+    {
+      "x": 97,
+      "y": 28
+    },
+    {
+      "x": 288,
+      "y": 20
+    },
+    {
+      "x": 479,
+      "y": 150
+    }
+  ]
+}

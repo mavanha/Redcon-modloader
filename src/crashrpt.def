@@ -1,0 +1,6 @@
+LIBRARY CrashRpt1402
+EXPORTS
+    crInstallA=proxy_crInstallA@4 @8
+    crUninstall=proxy_crUninstall@0 @9
+    crAddPropertyW=proxy_crAddPropertyW@8 @18
+    crAddPropertyA=proxy_crAddPropertyA@8 @19
