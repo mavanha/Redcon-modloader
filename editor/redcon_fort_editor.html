@@ -1,0 +1,1995 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>REDCON Fort Editor</title>
+<script src="fort_editor_data.js"></script>
+<script src="fort_scenes_data.js" onerror="window.REDCON_SCENES=window.REDCON_SCENES||{}"></script>
+<style>
+  :root {
+    --bg: #161619;
+    --panel: #1c1c20;
+    --panel2: #242429;
+    --border: #32323a;
+    --text: #e4e4e7;
+    --muted: #93939e;
+    --accent: #cc6e22;
+    --accent2: #d9822b;
+    --green: #22c55e;
+    --red: #ef4444;
+    --yellow: #eab308;
+    --blue: #3b82f6;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: 'Segoe UI', Tahoma, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    user-select: none;
+  }
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 6px 12px;
+    background: #131316;
+    border-bottom: 1px solid var(--border);
+    gap: 10px;
+  }
+  .brand {
+    font-weight: 600;
+    font-size: 13px;
+    letter-spacing: 0.2px;
+    color: #d4d4d8;
+  }
+  .header-actions { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  button, select, input {
+    font-family: inherit;
+    color: var(--text);
+    background: var(--panel2);
+    border: 1px solid var(--border);
+    border-radius: 2px;
+    padding: 4px 8px;
+    font-size: 12px;
+  }
+  input[type="number"] { font-family: Consolas, monospace; }
+  button { cursor: pointer; font-weight: 500; }
+  button:hover { background: #2e2e35; border-color: #4a4a55; }
+  button.primary { background: var(--accent); color: #111; border-color: var(--accent); font-weight: 600; }
+  button.primary:hover { background: var(--accent2); }
+  button.good { background: #1e4d2b; border-color: #2f7a44; color: #e6f4ea; }
+  button.good:hover { background: #256036; }
+  button.danger { background: #5c1f1f; border-color: #8f3030; color: #f8d7da; }
+  button.danger:hover { background: #732626; }
+
+  .workspace {
+    flex: 1;
+    display: grid;
+    grid-template-columns: 256px 1fr 324px;
+    min-height: 0;
+  }
+
+  /* Left Palette */
+  .sidebar {
+    background: var(--panel);
+    border-right: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+  .panel-title {
+    padding: 7px 10px;
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    color: var(--muted);
+    background: #18181c;
+    border-bottom: 1px solid var(--border);
+    font-weight: 600;
+  }
+  .brush-bar {
+    padding: 8px;
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 4px;
+    border-bottom: 1px solid var(--border);
+  }
+  .brush-btn {
+    padding: 5px 2px;
+    text-align: center;
+    font-size: 11px;
+    border-radius: 2px;
+    border: 1px solid var(--border);
+    background: var(--panel2);
+    cursor: pointer;
+  }
+  .brush-btn.active { border-color: #e4e4e7; background: #303038; }
+  .brush-dot { display: block; width: 10px; height: 10px; border-radius: 1px; margin: 0 auto 3px; }
+
+  .search-box { padding: 6px 8px; border-bottom: 1px solid var(--border); }
+  .search-box input { width: 100%; }
+
+  .room-list {
+    flex: 1;
+    overflow-y: auto;
+    padding: 6px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .room-card {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 5px 7px;
+    background: var(--panel2);
+    border: 1px solid var(--border);
+    border-radius: 2px;
+    cursor: grab;
+    font-size: 12px;
+    gap: 6px;
+  }
+  .room-card:hover { border-color: #555562; background: #2b2b32; }
+  .room-card.selected { border-color: var(--accent); background: #2d2926; }
+  .room-card .rname { font-weight: 600; line-height: 1.2; font-size: 11.5px; }
+  .room-card .rmeta { font-size: 10px; color: var(--muted); font-family: Consolas, monospace; }
+  .size-pill {
+    font-size: 10px;
+    font-family: Consolas, monospace;
+    padding: 1px 5px;
+    border-radius: 2px;
+    background: #161619;
+    border: 1px solid var(--border);
+    white-space: nowrap;
+  }
+  .slot-W { color: #f87171; border-color: #6b2525; }
+  .slot-U { color: #4ade80; border-color: #1f5c34; }
+
+  /* Center Canvas */
+  .canvas-area {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    background: #141417;
+  }
+  .toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 6px 10px;
+    background: #19191d;
+    border-bottom: 1px solid var(--border);
+    gap: 8px;
+    flex-wrap: wrap;
+    font-size: 12px;
+  }
+  .tool-group { display: flex; align-items: center; gap: 4px; }
+  .mode-btn.active { background: var(--accent); color: #111; border-color: var(--accent); font-weight: 600; }
+  .cap-pill {
+    padding: 3px 6px;
+    border-radius: 2px;
+    font-family: Consolas, monospace;
+    font-size: 11px;
+    background: #1b3b24;
+    border: 1px solid #2b5e39;
+    color: #b7ebc6;
+  }
+  .cap-pill.warn { background: #5c1f1f; border-color: #8f3030; color: #fecaca; }
+
+  .stage-wrap {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: auto;
+    padding: 16px;
+    position: relative;
+  }
+  .canvas-pad {
+    position: relative;
+    flex-shrink: 0;
+    border: 1px solid #454d59;
+    background-color: #2b3440;
+    background-image:
+      linear-gradient(to right, rgba(255,255,255,0.06) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(255,255,255,0.06) 1px, transparent 1px);
+    background-size: 68px 68px;
+    overflow: hidden;
+  }
+  .canvas-pad.sil-mode {
+    background-color: #465668;
+    cursor: crosshair;
+  }
+  .canvas-pad.turret-mode {
+    cursor: crosshair;
+  }
+  .foundation-line {
+    position: absolute;
+    left: 0;
+    right: 0;
+    border-top: 1px dashed rgba(220, 160, 70, 0.55);
+    background: rgba(12, 16, 22, 0.5);
+    pointer-events: none;
+    z-index: 0;
+    display: flex;
+    align-items: flex-start;
+    justify-content: flex-end;
+    padding: 3px 6px;
+    font-size: 10px;
+    font-family: Consolas, monospace;
+    color: rgba(220, 170, 90, 0.75);
+  }
+  .grid-stage {
+    position: absolute;
+    background: rgba(15, 19, 25, 0.22);
+    outline: 1px solid rgba(180, 195, 210, 0.55);
+    z-index: 2;
+  }
+  .grid-stage.grid-dim .cell,
+  .grid-stage.grid-dim .placed-room,
+  .grid-stage.grid-dim .turret-pin {
+    opacity: 0.22;
+  }
+  .grid-stage.grid-hide {
+    background: transparent;
+    outline-color: rgba(180, 195, 210, 0.25);
+  }
+  .grid-stage.grid-hide .cell,
+  .grid-stage.grid-hide .placed-room,
+  .grid-stage.grid-hide .turret-pin {
+    opacity: 0 !important;
+    pointer-events: none !important;
+  }
+  .donor-sil-piece {
+    position: absolute;
+    left: 0;
+    top: 0;
+    background-image: url('res/sprite0.png');
+    background-repeat: no-repeat;
+    transform-origin: 0 0;
+    pointer-events: none;
+    z-index: 1;
+    opacity: 0.92;
+  }
+  .turret-pin.ghost {
+    background: rgba(148, 163, 184, 0.22);
+    border: 1px dashed #eab308;
+    color: #eab308;
+    pointer-events: none;
+    opacity: 0.75;
+  }
+  .turret-pin.ghost::after {
+    background: rgba(234, 179, 8, 0.65);
+  }
+  .grid-stage.sil-mode .cell,
+  .grid-stage.sil-mode .placed-room,
+  .grid-stage.sil-mode .turret-pin {
+    pointer-events: none;
+    opacity: 0.28;
+  }
+  .grid-stage.turret-mode .cell,
+  .grid-stage.turret-mode .placed-room {
+    pointer-events: none;
+  }
+  .sil-piece {
+    position: absolute;
+    background-image: url('res/sprite0.png');
+    background-repeat: no-repeat;
+    transform-origin: center center;
+    pointer-events: none;
+    z-index: 1;
+  }
+  .grid-stage.sil-mode .sil-piece {
+    pointer-events: auto;
+    cursor: move;
+  }
+  .grid-stage.sil-mode .sil-piece:hover {
+    outline: 1px solid rgba(255, 255, 255, 0.75);
+  }
+  .grid-stage.sil-mode .sil-piece.selected {
+    outline: 2px dashed #f59e0b;
+  }
+  .cell {
+    position: absolute;
+    width: 68px;
+    height: 68px;
+    border: 1px dashed rgba(255,255,255,0.16);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 10px;
+    font-family: Consolas, monospace;
+    color: rgba(255,255,255,0.3);
+    z-index: 5;
+  }
+  /* Silhouette palette */
+  .sil-filter-bar {
+    padding: 6px 8px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+  .sil-filter-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+  .sil-filter-tabs button.active { background: var(--accent); color: #111; border-color: var(--accent); font-weight: 600; }
+  .sil-palette {
+    flex: 1;
+    overflow-y: auto;
+    overflow-x: hidden;
+    padding: 6px;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 4px;
+    align-content: start;
+  }
+  .sil-card {
+    background: var(--panel2);
+    border: 1px solid var(--border);
+    border-radius: 2px;
+    padding: 3px;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    cursor: grab;
+  }
+  .sil-card:hover { border-color: #555562; background: #2b2b32; }
+  .sil-card.selected { border-color: var(--accent); background: #2d2926; }
+  .sil-thumb-wrap {
+    width: 60px;
+    height: 60px;
+    background: #5b6b7d;
+    position: relative;
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .sil-thumb {
+    background-image: url('res/sprite0.png');
+    background-repeat: no-repeat;
+    transform-origin: center center;
+    flex-shrink: 0;
+  }
+  .sil-card-name {
+    font-size: 9px;
+    color: var(--muted);
+    text-align: center;
+    line-height: 1.15;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .sil-inspector-box {
+    background: var(--panel2);
+    border: 1px solid var(--border);
+    border-radius: 2px;
+    padding: 7px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .cell[data-type="U"] { background: rgba(34, 197, 94, 0.16); border: 1px solid rgba(34, 197, 94, 0.5); color: #86efac; }
+  .cell[data-type="W"] { background: rgba(239, 68, 68, 0.16); border: 1px solid rgba(239, 68, 68, 0.5); color: #fca5a5; }
+  .cell[data-type="Y"] { background: rgba(234, 179, 8, 0.16); border: 1px solid rgba(234, 179, 8, 0.5); color: #fde047; }
+  .cell[data-type="S"] { background: rgba(59, 130, 246, 0.2); border: 1px solid rgba(59, 130, 246, 0.6); color: #93c5fd; }
+  .cell.hover-ok { outline: 2px solid #4ade80; background: rgba(74, 222, 128, 0.3) !important; z-index: 5; }
+  .cell.hover-bad { outline: 2px solid #f87171; background: rgba(248, 113, 113, 0.35) !important; z-index: 5; }
+
+  .placed-room {
+    position: absolute;
+    border-radius: 2px;
+    border: 1px solid var(--accent);
+    background: rgba(26, 28, 33, 0.94);
+    padding: 5px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    z-index: 10;
+    cursor: pointer;
+  }
+  .placed-room.util { border-color: #22c55e; }
+  .placed-room:hover { background: rgba(38, 40, 48, 0.96); }
+  .placed-room .pr-name { font-size: 11px; font-weight: 600; color: #f4f4f5; line-height: 1.15; overflow: hidden; }
+  .placed-room .pr-foot { display: flex; justify-content: space-between; align-items: center; font-size: 10px; font-family: Consolas, monospace; color: #a1a1aa; }
+  .lvl-badge {
+    background: var(--accent);
+    color: #111;
+    padding: 0 4px;
+    border-radius: 1px;
+    font-weight: 700;
+    font-size: 10px;
+  }
+
+  .turret-pin {
+    position: absolute;
+    width: 26px;
+    height: 26px;
+    margin-left: -13px;
+    margin-top: -36px;
+    border-radius: 50%;
+    background: #eab308;
+    border: 2px solid #fff;
+    color: #111;
+    font-size: 10px;
+    font-family: Consolas, monospace;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 20;
+    cursor: move;
+  }
+  .turret-pin::after {
+    content: '';
+    position: absolute;
+    left: 50%;
+    bottom: -12px;
+    width: 2px;
+    height: 12px;
+    margin-left: -1px;
+    background: #fff;
+  }
+
+  /* Right Inspector */
+  .inspector {
+    background: var(--panel);
+    border-left: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+  .inspector-body {
+    flex: 1;
+    overflow-y: auto;
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .field { display: flex; flex-direction: column; gap: 4px; }
+  .field label { font-size: 11px; color: var(--muted); font-weight: 600; }
+  .field input, .field select { width: 100%; }
+  .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .row4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+  .divider { height: 1px; background: var(--border); margin: 4px 0; }
+  .json-box {
+    background: #0b0e12;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 8px;
+    font-family: Consolas, monospace;
+    font-size: 11px;
+    color: #a5f3fc;
+    height: 170px;
+    overflow: auto;
+    white-space: pre;
+    user-select: text;
+  }
+  .status-bar {
+    padding: 6px 14px;
+    background: #101419;
+    border-top: 1px solid var(--border);
+    font-size: 11px;
+    color: var(--muted);
+    display: flex;
+    justify-content: space-between;
+  }
+  .server-pill { font-weight: 700; }
+  .server-pill.on { color: #4ade80; }
+  .server-pill.off { color: #f59e0b; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="brand">REDCON Fort Editor</div>
+  <div class="header-actions">
+    <select id="loadExistingSelect" style="max-width:220px; display:none;"></select>
+    <button id="btnLoadExisting" style="display:none;">Load</button>
+    <button id="btnImportFile">Import</button>
+    <input type="file" id="fileInput" accept=".json" style="display:none">
+    <button id="btnCopyJson">Copy JSON</button>
+    <button id="btnDownloadJson" class="primary">Download</button>
+    <button id="btnSaveMod" class="good" style="display:none;">Save</button>
+  </div>
+</header>
+
+<div class="workspace">
+  <aside class="sidebar">
+    <div id="roomSidebarPanel" style="display:flex;flex-direction:column;flex:1;min-height:0;">
+      <div class="panel-title">Cell Type</div>
+      <div class="brush-bar" id="brushBar">
+        <div class="brush-btn active" data-brush="."><span class="brush-dot" style="background:#26262c;border:1px solid #52525b"></span>Empty</div>
+        <div class="brush-btn" data-brush="U"><span class="brush-dot" style="background:#22c55e"></span>Util</div>
+        <div class="brush-btn" data-brush="W"><span class="brush-dot" style="background:#ef4444"></span>Wpn</div>
+        <div class="brush-btn" data-brush="Y"><span class="brush-dot" style="background:#eab308"></span>Any</div>
+        <div class="brush-btn" data-brush="S" title="Enemy structural block cell (not buildable by player)"><span class="brush-dot" style="background:#3b82f6"></span>Block</div>
+      </div>
+
+      <div class="panel-title">Rooms</div>
+      <div class="search-box">
+        <input type="text" id="roomSearch" placeholder="Search rooms...">
+      </div>
+      <div class="room-list" id="roomList"></div>
+    </div>
+
+    <div id="silSidebarPanel" style="display:none;flex-direction:column;flex:1;min-height:0;">
+      <div class="panel-title">Wall Pieces</div>
+      <div class="sil-filter-bar">
+        <input type="text" id="silSearch" placeholder="Search pieces...">
+        <div class="sil-filter-tabs">
+          <button id="silTabFeatured" class="active">Common</button>
+          <button id="silTabAll">All (132)</button>
+        </div>
+      </div>
+      <div class="sil-palette" id="silPalette"></div>
+    </div>
+  </aside>
+
+  <main class="canvas-area">
+    <div class="toolbar">
+      <div class="tool-group">
+        <button class="mode-btn active" data-mode="paint">Paint</button>
+        <button class="mode-btn" data-mode="room">Rooms</button>
+        <button class="mode-btn" data-mode="turret">Turrets</button>
+        <button class="mode-btn" data-mode="silhouette">Walls</button>
+      </div>
+      <div class="tool-group">
+        <span>Cols</span>
+        <button id="colMinus">-</button>
+        <strong id="colVal" style="font-family:Consolas,monospace;min-width:14px;text-align:center">5</strong>
+        <button id="colPlus">+</button>
+        <span style="margin-left:6px">Rows</span>
+        <button id="rowMinus">-</button>
+        <strong id="rowVal" style="font-family:Consolas,monospace;min-width:14px;text-align:center">3</strong>
+        <button id="rowPlus">+</button>
+        <span class="cap-pill" id="capPill">15/32</span>
+      </div>
+      <div class="tool-group">
+        <button id="zoomOut" title="Zoom out (Ctrl+Wheel)">-</button>
+        <button id="zoomReset" style="min-width:44px;font-family:Consolas,monospace" title="Reset zoom">100%</button>
+        <button id="zoomIn" title="Zoom in (Ctrl+Wheel)">+</button>
+        <label style="font-size:11px;color:var(--muted);margin-left:4px">Snap</label>
+        <select id="snapSelect" style="padding:3px 5px;font-size:11px">
+          <option value="1">Off</option>
+          <option value="8" selected>8px</option>
+          <option value="16">16px</option>
+          <option value="24">24px</option>
+          <option value="48">48px</option>
+        </select>
+        <button id="btnToggleGrid" title="Cycle grid/rooms visibility (Show / Dim / Hide)">Grid: On</button>
+        <button id="btnClearRooms">Clear Rooms</button>
+        <button id="btnClearAll" class="danger">Reset</button>
+      </div>
+    </div>
+
+    <div class="stage-wrap">
+      <div class="canvas-pad" id="canvasPad">
+        <div class="grid-stage" id="gridStage"></div>
+      </div>
+    </div>
+
+    <div class="status-bar">
+      <span id="hintText">LMB: paint cell | RMB: erase | Drag rooms from left</span>
+      <span class="server-pill off" id="serverStatus">Offline (download only)</span>
+    </div>
+  </main>
+
+  <aside class="inspector">
+    <div class="panel-title">Properties</div>
+    <div class="inspector-body">
+      <div class="field">
+        <label>Mode</label>
+        <select id="fortMode">
+          <option value="new">New player fort</option>
+          <option value="override">Override existing fort</option>
+        </select>
+      </div>
+
+      <div id="newFortFields">
+        <div class="row2">
+          <div class="field">
+            <label>ID</label>
+            <input id="newFortId" value="player#fort_custom">
+          </div>
+          <div class="field">
+            <label>Price</label>
+            <input id="fortPrice" type="number" value="0" min="0">
+          </div>
+        </div>
+        <div class="field" style="margin-top:6px">
+          <label>Description</label>
+          <input id="fortDesc" value="Custom 5x3 Layout">
+        </div>
+        <div class="field" style="margin-top:6px">
+          <label>Fort Family</label>
+          <select id="parentFamily">
+            <option value="0">0 — Fort Raptor</option>
+            <option value="1">1 — Fort Sycamore</option>
+            <option value="2">2 — The Spire</option>
+            <option value="3">3 — Fortress Scarabeus</option>
+            <option value="4">4 — Falcon Fortress</option>
+            <option value="5">5 — Fortress Resolution</option>
+            <option value="6">6 — Fortress Rubicon</option>
+          </select>
+        </div>
+        <div class="row2" style="margin-top:6px">
+          <div class="field">
+            <label>Icon Emblem</label>
+            <select id="iconEmblem">
+              <option value="48">Raptor</option>
+              <option value="68">Sycamore</option>
+              <option value="64">The Spire</option>
+              <option value="60">Scarabeus</option>
+              <option value="44">Falcon</option>
+              <option value="52">Resolution</option>
+              <option value="56">Rubicon</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>Icon Shade</label>
+            <select id="iconShade">
+              <option value="0">Teal</option>
+              <option value="1">Orange</option>
+              <option value="2">Blue</option>
+              <option value="3">Purple</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <div id="overrideFields" style="display:none">
+        <div class="field">
+          <label>Target Fort</label>
+          <select id="targetFortSelect"></select>
+        </div>
+      </div>
+
+      <div class="field">
+        <label>Base Fort (copy_scene_from)</label>
+        <div style="display:flex;gap:4px;">
+          <select id="sceneDonorSelect" style="flex:1;min-width:0;"></select>
+          <button id="btnLoadVanilla" style="white-space:nowrap;" title="Load this vanilla fort's grid, stats, rooms, turrets, perks, and walls">Load Vanilla</button>
+        </div>
+      </div>
+
+      <div class="field" style="flex-direction:row;align-items:center;gap:6px">
+        <input type="checkbox" id="autoSilhouette" style="width:auto">
+        <label for="autoSilhouette" style="margin:0;cursor:pointer;color:var(--text)">Auto-fill concrete behind rooms</label>
+      </div>
+
+      <div class="field" style="flex-direction:row;align-items:center;gap:6px">
+        <input type="checkbox" id="replaceSilhouette" style="width:auto">
+        <label for="replaceSilhouette" style="margin:0;cursor:pointer;color:var(--text)">Hide base walls</label>
+      </div>
+
+      <div id="silInspectorSection" style="display:none">
+        <div class="divider"></div>
+        <div class="field">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:4px;">
+            <label id="silCountLabel">Wall Pieces (0)</label>
+            <div style="display:flex;gap:4px;">
+              <button id="btnCloneDonorSil" style="padding:2px 6px;font-size:11px;" title="Copy base fort walls into editable pieces">Copy Base Walls</button>
+              <button id="btnClearSil" style="padding:2px 6px;font-size:11px;">Clear</button>
+            </div>
+          </div>
+          <div id="silSelectedBox" class="sil-inspector-box" style="font-size:11px;color:var(--muted)">
+            Select a wall piece to edit position, scale, rotation, or Z-order.
+          </div>
+        </div>
+      </div>
+
+      <div class="field">
+        <label>Name</label>
+        <input id="fortName" value="FORT CUSTOM">
+      </div>
+
+      <div class="row4">
+        <div class="field"><label>HP</label><input id="statHp" type="number" value="1400"></div>
+        <div class="field"><label>Crew</label><input id="statCrew" type="number" value="6"></div>
+        <div class="field"><label>Ammo</label><input id="statAmmo" type="number" value="40"></div>
+        <div class="field"><label>Power</label><input id="statPower" type="number" value="30"></div>
+      </div>
+
+      <div class="divider"></div>
+      <div class="field">
+        <label>Turret Mounts</label>
+        <div style="display:flex;align-items:center;gap:6px;margin-bottom:4px;">
+          <input type="checkbox" id="clearStockTurrets" style="width:auto">
+          <label for="clearStockTurrets" style="margin:0;cursor:pointer;color:var(--text);font-size:11px;">No turrets (clear stock)</label>
+        </div>
+        <div id="turretList" style="display:flex;flex-direction:column;gap:4px;font-size:11px;color:var(--muted)">
+          Using base fort mounts.
+        </div>
+      </div>
+
+      <div class="divider"></div>
+      <div class="field">
+        <label>Perks (up to 4)</label>
+        <div class="row2">
+          <select class="perk-sel" id="perk0"></select>
+          <select class="perk-sel" id="perk1"></select>
+          <select class="perk-sel" id="perk2"></select>
+          <select class="perk-sel" id="perk3"></select>
+        </div>
+      </div>
+
+      <div id="saveServerBox" style="display:none">
+        <div class="divider"></div>
+        <div class="row2">
+          <div class="field">
+            <label>Mod Folder</label>
+            <input id="saveModFolder" value="example_fort_overhaul">
+          </div>
+          <div class="field">
+            <label>File</label>
+            <input id="saveFileName" value="fort_custom.json">
+          </div>
+        </div>
+      </div>
+
+      <div class="divider"></div>
+      <div class="field">
+        <label>JSON</label>
+        <div class="json-box" id="jsonPreview"></div>
+      </div>
+    </div>
+  </aside>
+</div>
+
+<script>
+const BASE_CELL_PX = 68;
+let CELL_PX = BASE_CELL_PX;
+const CAM_TOP = -768;    // Top of sky in REDCON world coords (plenty of room for 6-row forts & tall antennas)
+const CAM_BOTTOM = 48;   // Just below screen bottom (y=0); clips deep off-screen underground base
+const CAM_WIDTH = 768;   // Left half of battlefield in game px (8 cells wide)
+const DATA = window.REDCON_DATA || { rooms: [], perks: [], forts: [], sprites: [] };
+const SCENES = window.REDCON_SCENES || {};
+const ROOM_BY_ID = Object.fromEntries(DATA.rooms.map(r => [r.id, r]));
+const SPRITE_BY_RECT = Object.fromEntries((DATA.sprites || []).map(s => [s.rect, s]));
+
+function getActiveDonorScene() {
+  const donorId = document.getElementById('sceneDonorSelect')?.value ||
+                  (document.getElementById('fortMode')?.value === 'override' ? document.getElementById('targetFortSelect')?.value : '');
+  return (donorId && SCENES[donorId]) ? SCENES[donorId] : null;
+}
+
+function getGridAnchorGame() {
+  const donor = getActiveDonorScene();
+  const ox = donor ? donor.ox : 16;
+  const groundY = donor ? (donor.oy + donor.gh * 96) : -52;
+  // Matches modloader.cpp: adding/removing rows keeps the bottom foundation fixed and grows upward!
+  const oy = groundY - state.rows * 96;
+  return { ox, oy, groundY, donor };
+}
+
+function snapVal(v) {
+  const step = parseInt(document.getElementById('snapSelect')?.value || '1', 10) || 1;
+  return Math.round(v / step) * step;
+}
+
+const state = {
+  cols: 5,
+  rows: 3,
+  grid: [
+    ['.', 'W', '.', 'W', '.'],
+    ['W', 'Y', 'Y', 'Y', 'W'],
+    ['U', 'U', 'Y', 'Y', 'U'],
+  ],
+  rooms: [],      // { x, y, room, level }
+  turrets: [],    // { x, y, tower }
+  silhouette: [], // { rect, w, h, x, y, sx, sy, z }
+  mode: 'paint',
+  brush: '.',
+  selectedRoomId: DATA.rooms[0]?.id || 'room#cannon',
+  selectedSpriteRect: (DATA.sprites && DATA.sprites[0]) ? DATA.sprites[0].rect : 16,
+  selectedSilIdx: -1,
+  silFilterAll: false,
+  isPainting: false,
+  paintErase: false,
+  dragRoomId: null,
+  dragSpriteRect: null,
+  draggingSil: null,    // { idx, startClientX, startClientY, origX, origY, moved }
+  draggingTurret: null, // { idx, el, startClientX, startClientY, origX, origY, moved }
+  zoom: 1.0,
+  gridVis: 'on', // 'on' | 'dim' | 'hide'
+  idTouched: false,
+  fileTouched: false,
+  serverOnline: false,
+};
+
+function slugify(str) {
+  return (str || '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '') || 'custom_fort';
+}
+
+function syncDynamicNamesFromTitle() {
+  const isNew = document.getElementById('fortMode').value === 'new';
+  const nameVal = document.getElementById('fortName').value.trim();
+  const slug = slugify(nameVal);
+  if (isNew && !state.idTouched) {
+    document.getElementById('newFortId').value = 'player#' + slug;
+  }
+  if (!state.fileTouched) {
+    document.getElementById('saveFileName').value = slug + '.json';
+  }
+}
+
+function setZoom(z) {
+  state.zoom = Math.max(0.5, Math.min(2.0, Math.round(z * 20) / 20));
+  CELL_PX = Math.round(BASE_CELL_PX * state.zoom);
+  const btn = document.getElementById('zoomReset');
+  if (btn) btn.textContent = Math.round(state.zoom * 100) + '%';
+  renderStage();
+}
+
+// Populate dropdowns
+function initDropdowns() {
+  const targetSel = document.getElementById('targetFortSelect');
+  const donorSel = document.getElementById('sceneDonorSelect');
+  donorSel.innerHTML = '<option value="">(Keep default / none)</option>';
+  DATA.forts.forEach(f => {
+    const label = `${f.id} — ${f.name}`;
+    const o1 = new Option(label, f.id);
+    const o2 = new Option(label, f.id);
+    targetSel.add(o1);
+    donorSel.add(o2);
+  });
+  targetSel.value = 'fort_setup#x8';
+  donorSel.value = 'player#raptor_d';
+
+  document.querySelectorAll('.perk-sel').forEach(sel => {
+    sel.innerHTML = '<option value="">(None)</option>';
+    DATA.perks.forEach(p => sel.add(new Option(`${p.name} (${p.id})`, p.id)));
+  });
+}
+
+function renderRoomPalette() {
+  const q = document.getElementById('roomSearch').value.trim().toLowerCase();
+  const list = document.getElementById('roomList');
+  list.innerHTML = '';
+  DATA.rooms.forEach(r => {
+    if (q && !r.name.toLowerCase().includes(q) && !r.id.toLowerCase().includes(q) && !r.category.toLowerCase().includes(q)) return;
+    const div = document.createElement('div');
+    div.className = 'room-card' + (state.selectedRoomId === r.id ? ' selected' : '');
+    div.draggable = true;
+    div.innerHTML = `
+      <div>
+        <div class="rname">${r.name}</div>
+        <div class="rmeta">${r.category} · ${r.id}</div>
+      </div>
+      <span class="size-pill slot-${r.slot}">${r.w}×${r.h} ${r.slot}</span>
+    `;
+    div.addEventListener('click', () => {
+      state.selectedRoomId = r.id;
+      setMode('room');
+      renderRoomPalette();
+    });
+    div.addEventListener('dragstart', e => {
+      state.dragRoomId = r.id;
+      state.selectedRoomId = r.id;
+      e.dataTransfer.setData('text/plain', r.id);
+    });
+    div.addEventListener('dragend', () => {
+      state.dragRoomId = null;
+      clearHoverHighlights();
+    });
+    list.appendChild(div);
+  });
+}
+
+function cellAllowsRoom(cellType, roomSlot) {
+  if (cellType === '.') return false;
+  if (cellType === 'Y') return true;
+  if (cellType === 'W') return roomSlot === 'W';
+  if (cellType === 'U') return roomSlot === 'U';
+  if (cellType === 'S') return true;
+  return false;
+}
+
+function canPlaceRoom(roomId, x, y) {
+  const spec = ROOM_BY_ID[roomId];
+  if (!spec) return false;
+  if (x < 0 || y < 0 || x + spec.w > state.cols || y + spec.h > state.rows) return false;
+  for (let dy = 0; dy < spec.h; dy++) {
+    for (let dx = 0; dx < spec.w; dx++) {
+      if (!cellAllowsRoom(state.grid[y + dy][x + dx], spec.slot)) return false;
+    }
+  }
+  for (const r of state.rooms) {
+    const rs = ROOM_BY_ID[r.room] || { w: 1, h: 1 };
+    const overlap = !(x + spec.w <= r.x || r.x + rs.w <= x || y + spec.h <= r.y || r.y + rs.h <= y);
+    if (overlap) return false;
+  }
+  return true;
+}
+
+function clearHoverHighlights() {
+  document.querySelectorAll('.cell.hover-ok, .cell.hover-bad').forEach(el => {
+    el.classList.remove('hover-ok', 'hover-bad');
+  });
+}
+
+function highlightFootprint(roomId, x, y) {
+  clearHoverHighlights();
+  const spec = ROOM_BY_ID[roomId];
+  if (!spec) return;
+  const ok = canPlaceRoom(roomId, x, y);
+  for (let dy = 0; dy < spec.h; dy++) {
+    for (let dx = 0; dx < spec.w; dx++) {
+      const el = document.querySelector(`.cell[data-x="${x+dx}"][data-y="${y+dy}"]`);
+      if (el) el.classList.add(ok ? 'hover-ok' : 'hover-bad');
+    }
+  }
+}
+
+function renderSilPalette() {
+  const q = document.getElementById('silSearch').value.trim().toLowerCase();
+  const list = document.getElementById('silPalette');
+  if (!list) return;
+  list.innerHTML = '';
+  const sprites = DATA.sprites || [];
+  const featuredCount = sprites.filter(s => s.featured).length;
+  document.getElementById('silTabFeatured').textContent = `Common (${featuredCount})`;
+  document.getElementById('silTabAll').textContent = `All (${sprites.length})`;
+  document.getElementById('silTabFeatured').classList.toggle('active', !state.silFilterAll);
+  document.getElementById('silTabAll').classList.toggle('active', state.silFilterAll);
+
+  sprites.forEach(sp => {
+    if (!state.silFilterAll && !q && !sp.featured) return;
+    if (q && !sp.name.toLowerCase().includes(q) && !String(sp.rect).includes(q)) return;
+    const card = document.createElement('div');
+    card.className = 'sil-card' + (state.selectedSpriteRect === sp.rect ? ' selected' : '');
+    card.draggable = true;
+    card.title = `${sp.name} (rect #${sp.rect}, ${sp.w}×${sp.h}px) — Click to select or drag onto canvas`;
+
+    const maxDim = Math.max(sp.w, sp.h, 1);
+    const scale = Math.min(54 / maxDim, 1);
+    card.innerHTML = `
+      <div class="sil-thumb-wrap">
+        <div class="sil-thumb" style="width:${sp.w}px;height:${sp.h}px;background-position:-${sp.x}px -${sp.y}px;transform:scale(${scale.toFixed(4)})"></div>
+      </div>
+      <div class="sil-card-name">${sp.name}</div>
+    `;
+    card.addEventListener('click', () => {
+      state.selectedSpriteRect = sp.rect;
+      renderSilPalette();
+    });
+    card.addEventListener('dragstart', e => {
+      state.dragSpriteRect = sp.rect;
+      state.selectedSpriteRect = sp.rect;
+      e.dataTransfer.setData('text/plain', 'sil:' + sp.rect);
+    });
+    card.addEventListener('dragend', () => {
+      state.dragSpriteRect = null;
+    });
+    list.appendChild(card);
+  });
+}
+
+const FAMILY_ICON_BASE = [48, 68, 64, 60, 44, 52, 56]; // Raptor, Sycamore, Spire, Scarabeus, Falcon, Resolution, Rubicon
+
+// Offscreen sprite0.png multiply-tint cache (exact match to REDCON DX11 vertex color multiply)
+const spriteSheetImg = new Image();
+spriteSheetImg.src = 'res/sprite0.png';
+const tintCache = new Map();
+spriteSheetImg.onload = () => { if (typeof renderStage === 'function') renderStage(); };
+
+function normHex(col) {
+  if (typeof col === 'number') {
+    return '#' + (col & 0xFFFFFF).toString(16).padStart(6, '0');
+  }
+  if (typeof col === 'string') {
+    const s = col.trim().toLowerCase();
+    if (/^#[0-9a-f]{6}$/.test(s)) return s;
+  }
+  return '#ffffff';
+}
+
+function getTintedSpriteUrl(sp, hex) {
+  const c = normHex(hex);
+  if (c === '#ffffff' || !spriteSheetImg.complete || !spriteSheetImg.naturalWidth) return null;
+  const key = `${sp.rect}_${c}`;
+  if (tintCache.has(key)) return tintCache.get(key);
+  const cv = document.createElement('canvas');
+  cv.width = sp.w;
+  cv.height = sp.h;
+  const ctx = cv.getContext('2d');
+  ctx.drawImage(spriteSheetImg, sp.x, sp.y, sp.w, sp.h, 0, 0, sp.w, sp.h);
+  ctx.globalCompositeOperation = 'multiply';
+  ctx.fillStyle = c;
+  ctx.fillRect(0, 0, sp.w, sp.h);
+  ctx.globalCompositeOperation = 'destination-in';
+  ctx.drawImage(spriteSheetImg, sp.x, sp.y, sp.w, sp.h, 0, 0, sp.w, sp.h);
+  const url = cv.toDataURL();
+  tintCache.set(key, url);
+  return url;
+}
+
+function applySpriteBg(el, sp, hex) {
+  const tinted = getTintedSpriteUrl(sp, hex);
+  if (tinted) {
+    el.style.backgroundImage = `url('${tinted}')`;
+    el.style.backgroundPosition = '0 0';
+  } else {
+    el.style.backgroundImage = "url('res/sprite0.png')";
+    el.style.backgroundPosition = `-${sp.x}px -${sp.y}px`;
+  }
+}
+
+function addSilhouettePiece(rectId, gameX, gameY) {
+  const sp = SPRITE_BY_RECT[rectId];
+  if (!sp) return;
+  const piece = {
+    rect: sp.rect,
+    w: sp.w,
+    h: sp.h,
+    x: Math.round(gameX),
+    y: Math.round(gameY),
+    sx: 1.0,
+    sy: 1.0,
+    rot: 0,
+    z: -900 + state.silhouette.length,
+    color: '#ffffff',
+  };
+  state.silhouette.push(piece);
+  state.selectedSilIdx = state.silhouette.length - 1;
+  renderStage();
+}
+
+function renderSilInspector() {
+  const sec = document.getElementById('silInspectorSection');
+  const box = document.getElementById('silSelectedBox');
+  const lbl = document.getElementById('silCountLabel');
+  if (!sec || !box) return;
+  const show = (state.mode === 'silhouette' || state.silhouette.length > 0);
+  sec.style.display = show ? '' : 'none';
+  lbl.textContent = `Wall Pieces (${state.silhouette.length})`;
+
+  const idx = state.selectedSilIdx;
+  if (idx < 0 || idx >= state.silhouette.length) {
+    box.innerHTML = state.silhouette.length
+      ? 'Click a wall piece in Walls mode to edit it.'
+      : 'Click canvas or drag a piece from the left in Walls mode.';
+    return;
+  }
+  const p = state.silhouette[idx];
+  const sp = SPRITE_BY_RECT[p.rect];
+  const title = sp ? `${sp.name} (#${p.rect})` : `Sprite #${p.rect}`;
+  box.innerHTML = `
+    <div style="display:flex;justify-content:space-between;align-items:center;color:var(--text);font-weight:700;">
+      <span>${title}</span>
+      <span style="font-size:10px;color:var(--muted)">${p.w}×${p.h}</span>
+    </div>
+    <div class="row2">
+      <div class="field"><label>X (px)</label><input id="silX" type="number" step="4" value="${Math.round(p.x)}"></div>
+      <div class="field"><label>Y (px)</label><input id="silY" type="number" step="4" value="${Math.round(p.y)}"></div>
+    </div>
+    <div class="row2">
+      <div class="field"><label>Scale X</label><input id="silSX" type="number" step="0.05" value="${Number(p.sx).toFixed(2)}"></div>
+      <div class="field"><label>Scale Y</label><input id="silSY" type="number" step="0.05" value="${Number(p.sy).toFixed(2)}"></div>
+    </div>
+    <div class="row2">
+      <div class="field"><label>Rotation (°)</label><input id="silRot" type="number" step="5" value="${Number(p.rot || 0).toFixed(1)}"></div>
+      <div class="field"><label>Z-Order</label><input id="silZ" type="number" step="10" value="${p.z}"></div>
+    </div>
+    <div class="field">
+      <label>Shade / Tint (for white cave pieces)</label>
+      <div style="display:flex;gap:4px;align-items:center;">
+        <input id="silColor" type="color" value="${normHex(p.color)}" style="width:36px;height:26px;padding:1px;">
+        <button class="sil-preset" data-c="#ffffff" style="flex:1;padding:3px 2px;font-size:10px" title="No tint">None</button>
+        <button class="sil-preset" data-c="#345269" style="flex:1;padding:3px 2px;font-size:10px;background:#345269" title="Blue cave">Blue</button>
+        <button class="sil-preset" data-c="#99402a" style="flex:1;padding:3px 2px;font-size:10px;background:#99402a" title="Red cave">Red</button>
+        <button class="sil-preset" data-c="#344a49" style="flex:1;padding:3px 2px;font-size:10px;background:#344a49" title="Teal cave">Teal</button>
+      </div>
+    </div>
+    <div style="display:flex;gap:4px;">
+      <button id="silRotL" style="flex:1;padding:4px 2px" title="Rotate -90°">-90°</button>
+      <button id="silRotR" style="flex:1;padding:4px 2px" title="Rotate +90°">+90°</button>
+      <button id="silFlipH" style="flex:1;padding:4px 2px" title="Mirror horizontally">Flip H</button>
+      <button id="silFlipV" style="flex:1;padding:4px 2px" title="Mirror vertically">Flip V</button>
+    </div>
+    <div style="display:flex;gap:5px;margin-top:2px;">
+      <button id="silDup" style="flex:1">Duplicate</button>
+      <button id="silDel" class="danger" style="flex:1">Delete</button>
+    </div>
+  `;
+  document.getElementById('silX').oninput = e => { p.x = parseFloat(e.target.value) || 0; renderStage(); };
+  document.getElementById('silY').oninput = e => { p.y = parseFloat(e.target.value) || 0; renderStage(); };
+  document.getElementById('silSX').oninput = e => { p.sx = parseFloat(e.target.value) || 1; renderStage(); };
+  document.getElementById('silSY').oninput = e => { p.sy = parseFloat(e.target.value) || 1; renderStage(); };
+  document.getElementById('silRot').oninput = e => { p.rot = parseFloat(e.target.value) || 0; renderStage(); };
+  document.getElementById('silZ').oninput = e => { p.z = parseInt(e.target.value) || 0; renderStage(); };
+  document.getElementById('silColor').oninput = e => { p.color = normHex(e.target.value); renderStage(); };
+  box.querySelectorAll('.sil-preset').forEach(btn => {
+    btn.onclick = () => { p.color = btn.dataset.c; renderStage(); };
+  });
+  document.getElementById('silRotL').onclick = () => { p.rot = ((p.rot || 0) - 90) % 360; renderStage(); };
+  document.getElementById('silRotR').onclick = () => { p.rot = ((p.rot || 0) + 90) % 360; renderStage(); };
+  document.getElementById('silFlipH').onclick = () => { p.sx = -p.sx; renderStage(); };
+  document.getElementById('silFlipV').onclick = () => { p.sy = -p.sy; renderStage(); };
+  document.getElementById('silDup').onclick = () => {
+    state.silhouette.push({ ...p, x: p.x + 24, y: p.y + 12, z: p.z + 1 });
+    state.selectedSilIdx = state.silhouette.length - 1;
+    renderStage();
+  };
+  document.getElementById('silDel').onclick = () => {
+    state.silhouette.splice(idx, 1);
+    state.selectedSilIdx = -1;
+    renderStage();
+  };
+}
+
+function renderStage() {
+  const pad = document.getElementById('canvasPad');
+  const stage = document.getElementById('gridStage');
+  const pxScale = CELL_PX / 96;
+  const { ox, oy, groundY, donor } = getGridAnchorGame();
+
+  // Truly fixed in-game left-half battlefield camera: Y in [CAM_TOP (-768), CAM_BOTTOM (+48)], X in [0, viewW]
+  const viewW = Math.max(CAM_WIDTH, ox + state.cols * 96 + 96);
+  const viewH = CAM_BOTTOM - CAM_TOP; // 816 game px -> 578 CSS px (NEVER changes with Rows!)
+  pad.style.width = Math.round(viewW * pxScale) + 'px';
+  pad.style.height = Math.round(viewH * pxScale) + 'px';
+  pad.style.backgroundSize = `${CELL_PX}px ${CELL_PX}px`;
+  pad.style.backgroundPosition = `${Math.round(ox * pxScale)}px ${Math.round((oy - CAM_TOP) * pxScale)}px`;
+  pad.classList.toggle('sil-mode', state.mode === 'silhouette');
+  pad.classList.toggle('turret-mode', state.mode === 'turret');
+
+  // Remove old foundation line & donor layer from pad before re-adding
+  pad.querySelectorAll('.foundation-line, .donor-sil-piece').forEach(n => n.remove());
+
+  // Foundation / Ground line at exact bottom of fort (y = groundY, typically -52; screen bottom is y = 0)
+  const fl = document.createElement('div');
+  fl.className = 'foundation-line';
+  fl.style.top = Math.round((groundY - CAM_TOP) * pxScale) + 'px';
+  fl.style.bottom = '0px';
+  fl.textContent = donor
+    ? `Ground y=${groundY}`
+    : `Ground y=${groundY} (run game once to load vanilla walls)`;
+  pad.appendChild(fl);
+
+  // Render donor fort's real vanilla silhouette pieces (unless Replace Donor Silhouette is checked)
+  const replaceSil = document.getElementById('replaceSilhouette').checked;
+  if (donor && !replaceSil && Array.isArray(donor.sprites)) {
+    const sortedDonor = donor.sprites.slice().sort((a, b) => a[9] - b[9]);
+    sortedDonor.forEach(arr => {
+      const [rectId, offX, offY, a, b, c, d, tx, ty, z, col] = arr;
+      const sp = SPRITE_BY_RECT[rectId];
+      if (!sp) return;
+      const el = document.createElement('div');
+      el.className = 'donor-sil-piece';
+      el.style.width = sp.w + 'px';
+      el.style.height = sp.h + 'px';
+      applySpriteBg(el, sp, col !== undefined ? normHex(col) : '#ffffff');
+      const txEff = (tx + a * offX + b * offY) * pxScale;
+      const tyEff = (ty + c * offX + d * offY - CAM_TOP) * pxScale;
+      el.style.transform = `matrix(${(a * pxScale).toFixed(4)}, ${(c * pxScale).toFixed(4)}, ${(b * pxScale).toFixed(4)}, ${(d * pxScale).toFixed(4)}, ${txEff.toFixed(2)}, ${tyEff.toFixed(2)})`;
+      pad.appendChild(el);
+    });
+  }
+
+  // Position the grid stage at its exact in-game (ox, oy - CAM_TOP) anchor!
+  const gw = state.cols * CELL_PX;
+  const gh = state.rows * CELL_PX;
+  stage.style.left = Math.round(ox * pxScale) + 'px';
+  stage.style.top = Math.round((oy - CAM_TOP) * pxScale) + 'px';
+  stage.style.width = gw + 'px';
+  stage.style.height = gh + 'px';
+  stage.classList.toggle('sil-mode', state.mode === 'silhouette');
+  stage.classList.toggle('turret-mode', state.mode === 'turret');
+  stage.classList.toggle('grid-dim', state.gridVis === 'dim');
+  stage.classList.toggle('grid-hide', state.gridVis === 'hide');
+  stage.innerHTML = '';
+
+  const total = state.cols * state.rows;
+  document.getElementById('colVal').textContent = state.cols;
+  document.getElementById('rowVal').textContent = state.rows;
+  const cap = document.getElementById('capPill');
+  cap.textContent = `${total}/32`;
+  cap.className = 'cap-pill' + (total > 32 ? ' warn' : '');
+
+  // Optional preview of auto_silhouette concrete blocks (rect #16)
+  if (document.getElementById('autoSilhouette').checked && SPRITE_BY_RECT[16]) {
+    const sp16 = SPRITE_BY_RECT[16];
+    const autoScale = (108 / 128) * (CELL_PX / 96);
+    for (let x = 0; x < state.cols; x++) {
+      let topY = -1;
+      for (let y = 0; y < state.rows; y++) {
+        if (state.grid[y][x] !== '.') { topY = y; break; }
+      }
+      if (topY < 0) continue;
+      for (let y = topY; y <= state.rows; y++) {
+        const el = document.createElement('div');
+        el.className = 'sil-piece';
+        el.style.pointerEvents = 'none';
+        el.style.opacity = '0.85';
+        el.style.width = sp16.w + 'px';
+        el.style.height = sp16.h + 'px';
+        el.style.backgroundPosition = `-${sp16.x}px -${sp16.y}px`;
+        el.style.left = ((x + 0.5) * CELL_PX) + 'px';
+        el.style.top = ((y + 0.5) * CELL_PX) + 'px';
+        el.style.transform = `translate(-50%, -50%) scale(${autoScale.toFixed(4)})`;
+        stage.appendChild(el);
+      }
+    }
+  }
+
+  // Render custom kitbash silhouette pieces behind the grid cells
+  const sortedSil = state.silhouette.map((p, idx) => ({ p, idx })).sort((a, b) => a.p.z - b.p.z);
+  sortedSil.forEach(({ p, idx }) => {
+    const sp = SPRITE_BY_RECT[p.rect];
+    if (!sp) return;
+    const el = document.createElement('div');
+    el.className = 'sil-piece' + (state.selectedSilIdx === idx ? ' selected' : '');
+    el.style.width = sp.w + 'px';
+    el.style.height = sp.h + 'px';
+    applySpriteBg(el, sp, p.color);
+    el.style.left = (p.x * pxScale) + 'px';
+    el.style.top = (p.y * pxScale) + 'px';
+    el.style.transform = `translate(-50%, -50%) rotate(${Number(p.rot || 0).toFixed(2)}deg) scale(${(p.sx * pxScale).toFixed(4)}, ${(p.sy * pxScale).toFixed(4)})`;
+    el.title = `${sp.name} (#${p.rect}) — Drag to move | Right-click to delete`;
+
+    el.addEventListener('mousedown', e => {
+      if (state.mode !== 'silhouette') return;
+      e.stopPropagation();
+      if (e.button === 2) return;
+      state.selectedSilIdx = idx;
+      state.draggingSil = {
+        idx,
+        startClientX: e.clientX,
+        startClientY: e.clientY,
+        origX: p.x,
+        origY: p.y,
+        moved: false,
+      };
+      renderSilInspector();
+      document.querySelectorAll('.sil-piece.selected').forEach(n => n.classList.remove('selected'));
+      el.classList.add('selected');
+    });
+    el.addEventListener('click', e => {
+      if (state.mode === 'silhouette') e.stopPropagation();
+    });
+    el.addEventListener('contextmenu', e => {
+      if (state.mode !== 'silhouette') return;
+      e.preventDefault();
+      e.stopPropagation();
+      state.silhouette.splice(idx, 1);
+      if (state.selectedSilIdx === idx) state.selectedSilIdx = -1;
+      else if (state.selectedSilIdx > idx) state.selectedSilIdx--;
+      renderStage();
+    });
+    stage.appendChild(el);
+  });
+
+  for (let y = 0; y < state.rows; y++) {
+    for (let x = 0; x < state.cols; x++) {
+      const t = state.grid[y][x];
+      const cell = document.createElement('div');
+      cell.className = 'cell';
+      cell.dataset.x = x;
+      cell.dataset.y = y;
+      cell.dataset.type = t;
+      cell.style.left = (x * CELL_PX) + 'px';
+      cell.style.top = (y * CELL_PX) + 'px';
+      cell.style.width = CELL_PX + 'px';
+      cell.style.height = CELL_PX + 'px';
+      cell.textContent = t === '.' ? `${x},${y}` : t;
+
+      cell.addEventListener('mousedown', e => {
+        if (state.mode === 'paint') {
+          state.isPainting = true;
+          state.paintErase = (e.button === 2);
+          state.grid[y][x] = state.paintErase ? '.' : state.brush;
+          renderStage();
+        } else if (state.mode === 'room' && e.button === 0) {
+          if (canPlaceRoom(state.selectedRoomId, x, y)) {
+            state.rooms.push({ x, y, room: state.selectedRoomId, level: 0 });
+            renderStage();
+          }
+        }
+      });
+      cell.addEventListener('mouseenter', () => {
+        if (state.mode === 'paint' && state.isPainting) {
+          state.grid[y][x] = state.paintErase ? '.' : state.brush;
+          renderStage();
+        } else if (state.mode === 'room') {
+          highlightFootprint(state.selectedRoomId, x, y);
+        }
+      });
+      cell.addEventListener('dragover', e => {
+        e.preventDefault();
+        if (state.dragRoomId) highlightFootprint(state.dragRoomId, x, y);
+      });
+      cell.addEventListener('drop', e => {
+        e.preventDefault();
+        const rid = state.dragRoomId || e.dataTransfer.getData('text/plain');
+        clearHoverHighlights();
+        if (rid && canPlaceRoom(rid, x, y)) {
+          state.rooms.push({ x, y, room: rid, level: 0 });
+          renderStage();
+        }
+      });
+      cell.addEventListener('contextmenu', e => e.preventDefault());
+      stage.appendChild(cell);
+    }
+  }
+
+  // Render placed rooms
+  state.rooms.forEach((r, idx) => {
+    const spec = ROOM_BY_ID[r.room] || { name: r.room, w: 1, h: 1, maxLevel: 1, slot: 'W' };
+    const el = document.createElement('div');
+    el.className = 'placed-room' + (spec.slot === 'U' ? ' util' : '');
+    el.style.left = (r.x * CELL_PX + 3) + 'px';
+    el.style.top = (r.y * CELL_PX + 3) + 'px';
+    el.style.width = (spec.w * CELL_PX - 6) + 'px';
+    el.style.height = (spec.h * CELL_PX - 6) + 'px';
+    el.title = 'Left-click: cycle upgrade level | Right-click: remove';
+    el.innerHTML = `
+      <div class="pr-name">${spec.name}</div>
+      <div class="pr-foot">
+        <span>${r.x},${r.y}</span>
+        <span class="lvl-badge">Lvl ${r.level + 1}</span>
+      </div>
+    `;
+    el.addEventListener('click', e => {
+      e.stopPropagation();
+      r.level = (r.level + 1) % Math.max(1, spec.maxLevel);
+      renderStage();
+    });
+    el.addEventListener('contextmenu', e => {
+      e.preventDefault();
+      e.stopPropagation();
+      state.rooms.splice(idx, 1);
+      renderStage();
+    });
+    stage.appendChild(el);
+  });
+
+  // Render ghost pins for donor's stock turrets if user hasn't placed custom turrets and hasn't cleared them
+  const clearStock = document.getElementById('clearStockTurrets').checked;
+  if (!state.turrets.length && !clearStock && donor && Array.isArray(donor.turrets)) {
+    const dyOffset = donor.oy - oy; // donor turrets are stored relative to donor.oy
+    donor.turrets.forEach(([tx, ty], idx) => {
+      const pin = document.createElement('div');
+      pin.className = 'turret-pin ghost';
+      pin.style.left = (tx * pxScale) + 'px';
+      pin.style.top = ((ty + dyOffset) * pxScale) + 'px';
+      pin.textContent = `S${idx+1}`;
+      pin.title = `Base fort turret ${idx+1} — check "No turrets" or place your own to replace`;
+      stage.appendChild(pin);
+    });
+  }
+
+  // Render turret mount pins (pin stem bottom tip = exact (t.x, t.y) base in-game!)
+  state.turrets.forEach((t, idx) => {
+    const pin = document.createElement('div');
+    pin.className = 'turret-pin';
+    pin.style.left = (t.x / 96 * CELL_PX) + 'px';
+    pin.style.top = (t.y / 96 * CELL_PX) + 'px';
+    pin.textContent = `T${idx+1}`;
+    pin.title = `Turret slot ${idx} (${t.x}, ${t.y}) — Drag to move | Right-click to remove`;
+    pin.addEventListener('mousedown', e => {
+      if (e.button === 2) return;
+      e.stopPropagation();
+      state.draggingTurret = {
+        idx,
+        el: pin,
+        startClientX: e.clientX,
+        startClientY: e.clientY,
+        origX: t.x,
+        origY: t.y,
+        moved: false,
+      };
+    });
+    pin.addEventListener('click', e => e.stopPropagation());
+    pin.addEventListener('contextmenu', e => {
+      e.preventDefault();
+      e.stopPropagation();
+      state.turrets.splice(idx, 1);
+      renderStage();
+    });
+    stage.appendChild(pin);
+  });
+
+  renderTurretList();
+  renderSilInspector();
+  updateJsonPreview();
+}
+
+const canvasPadEl = document.getElementById('canvasPad');
+const gridStageEl = document.getElementById('gridStage');
+function clientToGameXY(clientX, clientY) {
+  const rect = gridStageEl.getBoundingClientRect();
+  return {
+    x: snapVal(((clientX - rect.left) / CELL_PX) * 96),
+    y: snapVal(((clientY - rect.top) / CELL_PX) * 96),
+  };
+}
+
+canvasPadEl.addEventListener('click', e => {
+  const pt = clientToGameXY(e.clientX, e.clientY);
+  if (state.mode === 'turret') {
+    if (state.turrets.length >= 4) return;
+    state.turrets.push({ x: pt.x, y: pt.y, tower: '' });
+    renderStage();
+  } else if (state.mode === 'silhouette') {
+    addSilhouettePiece(state.selectedSpriteRect, pt.x, pt.y);
+  }
+});
+
+canvasPadEl.addEventListener('dragover', e => {
+  if (state.dragSpriteRect !== null) e.preventDefault();
+});
+canvasPadEl.addEventListener('drop', e => {
+  if (state.dragSpriteRect === null) return;
+  e.preventDefault();
+  const pt = clientToGameXY(e.clientX, e.clientY);
+  const rectId = state.dragSpriteRect;
+  state.dragSpriteRect = null;
+  addSilhouettePiece(rectId, pt.x, pt.y);
+});
+
+window.addEventListener('mousemove', e => {
+  if (state.draggingSil) {
+    const d = state.draggingSil;
+    const dx = ((e.clientX - d.startClientX) / CELL_PX) * 96;
+    const dy = ((e.clientY - d.startClientY) / CELL_PX) * 96;
+    if (Math.abs(dx) > 1 || Math.abs(dy) > 1) d.moved = true;
+    const p = state.silhouette[d.idx];
+    if (!p) return;
+    p.x = snapVal(d.origX + dx);
+    p.y = snapVal(d.origY + dy);
+    const ix = document.getElementById('silX');
+    const iy = document.getElementById('silY');
+    if (ix) ix.value = p.x;
+    if (iy) iy.value = p.y;
+    const selEl = document.querySelector('.sil-piece.selected');
+    if (selEl) {
+      selEl.style.left = (p.x * (CELL_PX / 96)) + 'px';
+      selEl.style.top = (p.y * (CELL_PX / 96)) + 'px';
+    }
+    updateJsonPreview();
+  } else if (state.draggingTurret) {
+    const d = state.draggingTurret;
+    const dx = ((e.clientX - d.startClientX) / CELL_PX) * 96;
+    const dy = ((e.clientY - d.startClientY) / CELL_PX) * 96;
+    if (Math.abs(dx) > 1 || Math.abs(dy) > 1) d.moved = true;
+    const t = state.turrets[d.idx];
+    if (!t) return;
+    t.x = snapVal(d.origX + dx);
+    t.y = snapVal(d.origY + dy);
+    d.el.style.left = (t.x / 96 * CELL_PX) + 'px';
+    d.el.style.top = (t.y / 96 * CELL_PX) + 'px';
+    updateJsonPreview();
+  }
+});
+
+window.addEventListener('mouseup', () => {
+  state.isPainting = false;
+  if (state.draggingSil) {
+    state.draggingSil = null;
+  }
+  if (state.draggingTurret) {
+    state.draggingTurret = null;
+    renderTurretList();
+  }
+});
+
+function renderTurretList() {
+  const box = document.getElementById('turretList');
+  if (!state.turrets.length) {
+    box.innerHTML = document.getElementById('clearStockTurrets').checked
+      ? 'No turrets.'
+      : 'Using base fort mounts.';
+    return;
+  }
+  box.innerHTML = '';
+  state.turrets.forEach((t, idx) => {
+    const row = document.createElement('div');
+    row.style.cssText = 'display:flex;gap:5px;align-items:center;';
+    row.innerHTML = `<span style="width:22px;font-weight:700;color:#fde047">T${idx+1}</span>
+      <input type="number" value="${t.x}" style="width:62px" title="X px">
+      <input type="number" value="${t.y}" style="width:62px" title="Y px">
+      <select style="flex:1">
+        <option value="">Empty mount</option>
+        <option value="tower#flak" ${t.tower==='tower#flak'?'selected':''}>Flak</option>
+        <option value="tower#laser" ${t.tower==='tower#laser'?'selected':''}>Laser</option>
+        <option value="tower#turret" ${t.tower==='tower#turret'?'selected':''}>Autocannon</option>
+      </select>
+      <button style="padding:3px 6px">×</button>`;
+    const [ix, iy] = row.querySelectorAll('input');
+    const sel = row.querySelector('select');
+    const del = row.querySelector('button');
+    ix.onchange = () => { t.x = parseInt(ix.value) || 0; renderStage(); };
+    iy.onchange = () => { t.y = parseInt(iy.value) || 0; renderStage(); };
+    sel.onchange = () => { t.tower = sel.value; updateJsonPreview(); };
+    del.onclick = () => { state.turrets.splice(idx, 1); renderStage(); };
+    box.appendChild(row);
+  });
+}
+
+function buildJsonObject() {
+  const isNew = document.getElementById('fortMode').value === 'new';
+  const obj = {};
+  if (isNew) {
+    obj.new_player_fort = true;
+    obj.id = document.getElementById('newFortId').value.trim() || 'player#custom_fort';
+    obj.name = document.getElementById('fortName').value.trim();
+    obj.description = document.getElementById('fortDesc').value.trim();
+    obj.price = parseInt(document.getElementById('fortPrice').value) || 0;
+    obj.parent_family = parseInt(document.getElementById('parentFamily').value);
+    const iconBase = parseInt(document.getElementById('iconEmblem').value) || 48;
+    const iconShade = parseInt(document.getElementById('iconShade').value) || 0;
+    obj.icon = iconBase + iconShade;
+  } else {
+    obj.target = document.getElementById('targetFortSelect').value;
+    const nm = document.getElementById('fortName').value.trim();
+    if (nm) obj.name = nm;
+  }
+
+  const donor = document.getElementById('sceneDonorSelect').value;
+  if (donor) obj.copy_scene_from = donor;
+  if (document.getElementById('autoSilhouette').checked) obj.auto_silhouette = true;
+  if (document.getElementById('replaceSilhouette').checked) obj.replace_silhouette = true;
+  if (state.silhouette.length) {
+    obj.silhouette = state.silhouette.map(p => {
+      const out = {
+        rect: p.rect,
+        w: p.w,
+        h: p.h,
+        x: Math.round(p.x),
+        y: Math.round(p.y),
+        sx: Number(Number(p.sx).toFixed(3)),
+        sy: Number(Number(p.sy).toFixed(3)),
+        z: p.z,
+      };
+      if (p.rot && Math.abs(p.rot) > 0.01) out.rot = Number(Number(p.rot).toFixed(2));
+      const c = normHex(p.color);
+      if (c !== '#ffffff') out.color = c;
+      return out;
+    });
+  }
+
+  const hp = parseInt(document.getElementById('statHp').value);
+  const crew = parseInt(document.getElementById('statCrew').value);
+  const ammo = parseInt(document.getElementById('statAmmo').value);
+  const power = parseInt(document.getElementById('statPower').value);
+  if (!isNaN(hp)) obj.hp = hp;
+  if (!isNaN(crew)) obj.soldiers = crew;
+  if (!isNaN(ammo)) obj.ammo = ammo;
+  if (!isNaN(power)) obj.power = power;
+
+  obj.grid = state.grid.map(row => row.join(''));
+
+  if (state.rooms.length) {
+    obj.rooms = state.rooms.map(r => ({ x: r.x, y: r.y, room: r.room, level: r.level }));
+  }
+  if (state.turrets.length) {
+    obj.turret_mounts = state.turrets.map(t => ({ x: t.x, y: t.y }));
+    const installed = state.turrets
+      .map((t, i) => t.tower ? { slot: i, tower: t.tower } : null)
+      .filter(Boolean);
+    if (installed.length) obj.installed_turrets = installed;
+  } else if (document.getElementById('clearStockTurrets').checked) {
+    obj.turret_mounts = [];
+  }
+
+  const perks = [0,1,2,3].map(i => document.getElementById('perk'+i).value).filter(Boolean);
+  if (perks.length) obj.perks = perks;
+
+  return obj;
+}
+
+function updateJsonPreview() {
+  document.getElementById('jsonPreview').textContent = JSON.stringify(buildJsonObject(), null, 2);
+}
+
+function loadFromJsonObject(obj) {
+  const isNew = !!obj.new_player_fort;
+  document.getElementById('fortMode').value = isNew ? 'new' : 'override';
+  toggleFortModeUI();
+  if (isNew) {
+    document.getElementById('newFortId').value = obj.id || obj.target || 'player#custom_fort';
+    document.getElementById('fortDesc').value = obj.description || 'Custom Modded Layout';
+    document.getElementById('fortPrice').value = obj.price ?? 0;
+    const pf = obj.parent_family ?? 0;
+    document.getElementById('parentFamily').value = String(pf);
+    const ic = (obj.icon !== undefined) ? obj.icon : (FAMILY_ICON_BASE[pf] ?? 48);
+    const baseIc = Math.floor(ic / 4) * 4;
+    if (FAMILY_ICON_BASE.includes(baseIc)) {
+      document.getElementById('iconEmblem').value = String(baseIc);
+      document.getElementById('iconShade').value = String(ic - baseIc);
+    }
+  } else if (obj.target) {
+    document.getElementById('targetFortSelect').value = obj.target;
+  }
+  document.getElementById('fortName').value = obj.name || '';
+  document.getElementById('sceneDonorSelect').value = obj.copy_scene_from || obj.swap_with || '';
+  document.getElementById('autoSilhouette').checked = !!obj.auto_silhouette;
+  document.getElementById('replaceSilhouette').checked = !!obj.replace_silhouette;
+  state.silhouette = Array.isArray(obj.silhouette) ? obj.silhouette.map(p => {
+    const sp = SPRITE_BY_RECT[p.rect];
+    return {
+      rect: p.rect ?? 16,
+      w: p.w ?? (sp ? sp.w : 128),
+      h: p.h ?? (sp ? sp.h : 128),
+      x: p.x ?? 0,
+      y: p.y ?? 0,
+      sx: p.sx ?? 1.0,
+      sy: p.sy ?? 1.0,
+      rot: p.rot ?? 0,
+      z: p.z ?? -900,
+      color: normHex(p.color),
+    };
+  }) : [];
+  state.selectedSilIdx = -1;
+  if (obj.hp !== undefined) document.getElementById('statHp').value = obj.hp;
+  if (obj.soldiers !== undefined) document.getElementById('statCrew').value = obj.soldiers;
+  if (obj.ammo !== undefined) document.getElementById('statAmmo').value = obj.ammo;
+  if (obj.power !== undefined) document.getElementById('statPower').value = obj.power;
+
+  if (Array.isArray(obj.grid) && obj.grid.length) {
+    state.rows = obj.grid.length;
+    state.cols = Math.max(...obj.grid.map(s => s.length));
+    state.grid = obj.grid.map(s => {
+      const arr = s.split('');
+      while (arr.length < state.cols) arr.push('.');
+      return arr;
+    });
+  }
+  state.rooms = Array.isArray(obj.rooms) ? obj.rooms.map(r => ({
+    x: r.x || 0, y: r.y || 0, room: r.room, level: r.level || 0
+  })) : [];
+
+  state.turrets = [];
+  if (Array.isArray(obj.turret_mounts)) {
+    state.turrets = obj.turret_mounts.map(t => ({ x: t.x || 0, y: t.y || 0, tower: '' }));
+    document.getElementById('clearStockTurrets').checked = (obj.turret_mounts.length === 0);
+  } else {
+    document.getElementById('clearStockTurrets').checked = false;
+  }
+  if (Array.isArray(obj.installed_turrets)) {
+    obj.installed_turrets.forEach(it => {
+      if (state.turrets[it.slot]) state.turrets[it.slot].tower = it.tower;
+    });
+  }
+
+  const perks = Array.isArray(obj.perks) ? obj.perks : [];
+  for (let i = 0; i < 4; i++) {
+    document.getElementById('perk'+i).value = perks[i] || '';
+  }
+  renderStage();
+}
+
+function resizeGrid(newCols, newRows) {
+  newCols = Math.max(1, Math.min(8, newCols));
+  newRows = Math.max(1, Math.min(6, newRows));
+  const deltaRows = newRows - state.rows; // >0 adds rows at top; <0 trims rows from top so ground stays fixed
+  const next = [];
+  for (let y = 0; y < newRows; y++) {
+    const oldY = y - deltaRows;
+    const row = [];
+    for (let x = 0; x < newCols; x++) {
+      row.push((oldY >= 0 && oldY < state.rows && x < state.cols) ? state.grid[oldY][x] : '.');
+    }
+    next.push(row);
+  }
+  state.cols = newCols;
+  state.rows = newRows;
+  state.grid = next;
+  if (deltaRows !== 0) {
+    state.rooms.forEach(r => { r.y += deltaRows; });
+    state.turrets.forEach(t => { t.y += deltaRows * 96; });
+    state.silhouette.forEach(p => { p.y += deltaRows * 96; });
+  }
+  state.rooms = state.rooms.filter(r => {
+    const s = ROOM_BY_ID[r.room] || { w: 1, h: 1 };
+    return r.x >= 0 && r.y >= 0 && r.x + s.w <= newCols && r.y + s.h <= newRows;
+  });
+  renderStage();
+}
+
+function setMode(m) {
+  state.mode = m;
+  document.querySelectorAll('.mode-btn').forEach(b => b.classList.toggle('active', b.dataset.mode === m));
+  const isSil = (m === 'silhouette');
+  document.getElementById('roomSidebarPanel').style.display = isSil ? 'none' : 'flex';
+  document.getElementById('silSidebarPanel').style.display = isSil ? 'flex' : 'none';
+  if (isSil) renderSilPalette();
+  const hints = {
+    paint: 'LMB: paint cell  |  RMB: erase  |  Drag rooms from left',
+    room: 'LMB: place room  |  Click room: upgrade  |  RMB: remove',
+    turret: 'LMB: place turret (max 4)  |  Drag pin: move  |  RMB: remove',
+    silhouette: 'LMB: place piece  |  Drag: move  |  RMB: delete',
+  };
+  document.getElementById('hintText').textContent = hints[m] || '';
+  clearHoverHighlights();
+  renderStage();
+}
+
+function toggleFortModeUI() {
+  const isNew = document.getElementById('fortMode').value === 'new';
+  document.getElementById('newFortFields').style.display = isNew ? '' : 'none';
+  document.getElementById('overrideFields').style.display = isNew ? 'none' : '';
+  updateJsonPreview();
+}
+
+// Event bindings
+document.querySelectorAll('.brush-btn').forEach(b => {
+  b.addEventListener('click', () => {
+    state.brush = b.dataset.brush;
+    document.querySelectorAll('.brush-btn').forEach(x => x.classList.remove('active'));
+    b.classList.add('active');
+    setMode('paint');
+  });
+});
+document.querySelectorAll('.mode-btn').forEach(b => b.addEventListener('click', () => setMode(b.dataset.mode)));
+document.getElementById('roomSearch').addEventListener('input', renderRoomPalette);
+document.getElementById('silSearch').addEventListener('input', renderSilPalette);
+document.getElementById('silTabFeatured').onclick = () => { state.silFilterAll = false; renderSilPalette(); };
+document.getElementById('silTabAll').onclick = () => { state.silFilterAll = true; renderSilPalette(); };
+document.getElementById('btnClearSil').onclick = () => { state.silhouette = []; state.selectedSilIdx = -1; renderStage(); };
+document.getElementById('btnLoadVanilla').onclick = () => {
+  const fortId = document.getElementById('sceneDonorSelect').value ||
+                 (document.getElementById('fortMode').value === 'override' ? document.getElementById('targetFortSelect').value : '');
+  if (!fortId) return;
+  const sc = SCENES[fortId];
+  if (!sc) {
+    alert('Vanilla fort data not exported yet. Launch REDCON once with the latest CrashRpt1402.dll, then refresh.');
+    return;
+  }
+  if (!confirm(`Load vanilla fort "${fortId}"?\n\nThis will replace your current grid, rooms, turrets, stats, and wall pieces.`)) {
+    return;
+  }
+  const isNew = document.getElementById('fortMode').value === 'new';
+  const baseName = sc.name || (DATA.forts.find(f => f.id === fortId)?.name) || fortId;
+
+  // Load grid (full v2 data if available, otherwise allocate gw x gh empty grid)
+  if (Array.isArray(sc.grid) && sc.grid.length) {
+    state.rows = Math.min(6, sc.grid.length);
+    state.cols = Math.min(8, Math.max(...sc.grid.map(s => s.length)));
+    state.grid = sc.grid.slice(0, state.rows).map(s => {
+      const arr = s.split('').slice(0, state.cols);
+      while (arr.length < state.cols) arr.push('.');
+      return arr;
+    });
+  } else if (sc.gw > 0 && sc.gh > 0) {
+    state.cols = Math.min(8, sc.gw);
+    state.rows = Math.min(6, sc.gh);
+    state.grid = Array.from({length: state.rows}, () => Array(state.cols).fill('Y'));
+  }
+
+  // Load stats if exported (v2)
+  if (sc.hp !== undefined) document.getElementById('statHp').value = sc.hp;
+  if (sc.soldiers !== undefined) document.getElementById('statCrew').value = sc.soldiers;
+  if (sc.ammo !== undefined) document.getElementById('statAmmo').value = sc.ammo;
+  if (sc.power !== undefined) document.getElementById('statPower').value = sc.power;
+
+  // Load rooms
+  state.rooms = Array.isArray(sc.rooms) ? sc.rooms.map(([x, y, room, level]) => ({
+    x, y, room, level: level || 0
+  })).filter(r => r.x >= 0 && r.y >= 0 && r.x < state.cols && r.y < state.rows) : [];
+
+  // Load turrets + installed towers
+  state.turrets = Array.isArray(sc.turrets) ? sc.turrets.map(([x, y]) => ({ x, y, tower: '' })) : [];
+  if (Array.isArray(sc.towers)) {
+    sc.towers.forEach(([slot, tower]) => {
+      if (state.turrets[slot]) state.turrets[slot].tower = tower;
+    });
+  }
+  document.getElementById('clearStockTurrets').checked = (state.turrets.length === 0);
+
+  // Load perks
+  const perks = Array.isArray(sc.perks) ? sc.perks : [];
+  for (let i = 0; i < 4; i++) document.getElementById('perk' + i).value = perks[i] || '';
+
+  // Keep vanilla walls visible and clear custom wall pieces
+  state.silhouette = [];
+  state.selectedSilIdx = -1;
+  document.getElementById('replaceSilhouette').checked = false;
+  document.getElementById('autoSilhouette').checked = false;
+  document.getElementById('sceneDonorSelect').value = fortId;
+
+  // Auto-generate safe name/ID/filename so it doesn't collide with vanilla or previous custom fort
+  state.idTouched = false;
+  state.fileTouched = false;
+  if (isNew) {
+    document.getElementById('fortName').value = baseName + ' (CUSTOM)';
+    document.getElementById('fortDesc').value = `Custom ${state.cols}x${state.rows} Layout`;
+    syncDynamicNamesFromTitle();
+  } else {
+    document.getElementById('targetFortSelect').value = fortId;
+    document.getElementById('fortName').value = baseName;
+    document.getElementById('saveFileName').value = slugify(fortId) + '.json';
+  }
+
+  renderStage();
+  document.getElementById('hintText').textContent = Array.isArray(sc.grid)
+    ? `Loaded vanilla fort ${fortId} (${state.cols}x${state.rows}, ${state.rooms.length} rooms, ${state.turrets.length} turrets)`
+    : `Loaded ${fortId} shape (launch REDCON once with updated DLL to also load vanilla grid/stats/rooms)`;
+};
+
+document.getElementById('btnCloneDonorSil').onclick = () => {
+  const { ox, oy, donor } = getGridAnchorGame();
+  if (!donor || !Array.isArray(donor.sprites) || !donor.sprites.length) {
+    alert('Vanilla fort walls not exported yet. Launch REDCON once with CrashRpt1402.dll, then refresh.');
+    return;
+  }
+  const cloned = [];
+  donor.sprites.forEach(arr => {
+    const [rectId, offX, offY, a, b, c, d, tx, ty, z, col] = arr;
+    const sp = SPRITE_BY_RECT[rectId];
+    if (!sp) return;
+    // Compute sprite visual center in scene coords and decompose (a,b,c,d) -> (sx, sy, rot)
+    const cx = tx + a * (offX + sp.w * 0.5) + b * (offY + sp.h * 0.5);
+    const cy = ty + c * (offX + sp.w * 0.5) + d * (offY + sp.h * 0.5);
+    const sx = Math.hypot(a, c);
+    const det = a * d - b * c;
+    const sy = (det < 0 ? -1 : 1) * Math.hypot(b, d);
+    const rot = Math.atan2(c, a) * 180 / Math.PI;
+    cloned.push({
+      rect: sp.rect,
+      w: sp.w,
+      h: sp.h,
+      x: Math.round(cx - ox),
+      y: Math.round(cy - oy),
+      sx: Number(sx.toFixed(3)),
+      sy: Number(sy.toFixed(3)),
+      rot: Number(rot.toFixed(1)),
+      z: z,
+      color: col !== undefined ? normHex(col) : '#ffffff',
+    });
+  });
+  state.silhouette = cloned;
+  state.selectedSilIdx = -1;
+  document.getElementById('replaceSilhouette').checked = true;
+  renderStage();
+  document.getElementById('hintText').textContent = `Copied ${cloned.length} wall pieces from base fort.`;
+};
+document.getElementById('colMinus').onclick = () => resizeGrid(state.cols - 1, state.rows);
+document.getElementById('colPlus').onclick  = () => resizeGrid(state.cols + 1, state.rows);
+document.getElementById('rowMinus').onclick = () => resizeGrid(state.cols, state.rows - 1);
+document.getElementById('rowPlus').onclick  = () => resizeGrid(state.cols, state.rows + 1);
+document.getElementById('zoomOut').onclick   = () => setZoom(state.zoom - 0.15);
+document.getElementById('zoomIn').onclick    = () => setZoom(state.zoom + 0.15);
+document.getElementById('zoomReset').onclick = () => setZoom(1.0);
+document.querySelector('.stage-wrap').addEventListener('wheel', e => {
+  if (!e.ctrlKey) return;
+  e.preventDefault();
+  setZoom(state.zoom + (e.deltaY < 0 ? 0.15 : -0.15));
+}, { passive: false });
+document.getElementById('btnToggleGrid').onclick = () => {
+  const order = ['on', 'dim', 'hide'];
+  const labels = { on: 'Grid: On', dim: 'Grid: Dim', hide: 'Grid: Off' };
+  state.gridVis = order[(order.indexOf(state.gridVis) + 1) % order.length];
+  document.getElementById('btnToggleGrid').textContent = labels[state.gridVis];
+  renderStage();
+};
+document.getElementById('btnClearRooms').onclick = () => { state.rooms = []; renderStage(); };
+document.getElementById('btnClearAll').onclick = () => {
+  state.rooms = []; state.turrets = []; state.silhouette = []; state.selectedSilIdx = -1;
+  state.grid = Array.from({length: state.rows}, () => Array(state.cols).fill('.'));
+  renderStage();
+};
+
+document.getElementById('newFortId').addEventListener('input', () => { state.idTouched = true; });
+document.getElementById('saveFileName').addEventListener('input', () => { state.fileTouched = true; });
+
+['fortMode','newFortId','fortPrice','fortDesc','parentFamily','iconEmblem','iconShade','targetFortSelect','sceneDonorSelect','autoSilhouette','replaceSilhouette','clearStockTurrets','fortName','statHp','statCrew','statAmmo','statPower','perk0','perk1','perk2','perk3']
+  .forEach(id => document.getElementById(id).addEventListener('input', () => {
+    if (id === 'fortName') syncDynamicNamesFromTitle();
+    if (id === 'parentFamily') {
+      const pf = parseInt(document.getElementById('parentFamily').value) || 0;
+      if (FAMILY_ICON_BASE[pf] !== undefined) document.getElementById('iconEmblem').value = String(FAMILY_ICON_BASE[pf]);
+    }
+    if (id === 'fortMode') { toggleFortModeUI(); renderStage(); }
+    else if (id === 'autoSilhouette' || id === 'replaceSilhouette' || id === 'sceneDonorSelect' || id === 'targetFortSelect' || id === 'clearStockTurrets') renderStage();
+    else updateJsonPreview();
+  }));
+
+document.getElementById('btnCopyJson').onclick = () => {
+  navigator.clipboard.writeText(JSON.stringify(buildJsonObject(), null, 2));
+  document.getElementById('hintText').textContent = 'Copied JSON to clipboard!';
+};
+
+document.getElementById('btnDownloadJson').onclick = () => {
+  const obj = buildJsonObject();
+  const fname = (obj.id || obj.target || 'custom_fort').replace(/[^a-z0-9_-]/gi, '_') + '.json';
+  const blob = new Blob([JSON.stringify(obj, null, 2) + '\n'], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = fname;
+  a.click();
+};
+
+document.getElementById('btnImportFile').onclick = () => document.getElementById('fileInput').click();
+document.getElementById('fileInput').onchange = e => {
+  const file = e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    try {
+      // Strip // comments so hand-edited mod JSONs import cleanly
+      const cleaned = reader.result.replace(/^\s*\/\/.*$/gm, '');
+      loadFromJsonObject(JSON.parse(cleaned));
+      document.getElementById('hintText').textContent = 'Imported ' + file.name;
+    } catch (err) {
+      alert('Failed to parse JSON: ' + err.message);
+    }
+  };
+  reader.readAsText(file);
+};
+
+// Detect optional local Python save server
+async function checkLocalServer() {
+  try {
+    const res = await fetch('/api/list');
+    if (!res.ok) return;
+    const data = await res.json();
+    state.serverOnline = true;
+    const st = document.getElementById('serverStatus');
+    st.textContent = 'Local server';
+    st.className = 'server-pill on';
+    document.getElementById('btnSaveMod').style.display = '';
+    document.getElementById('saveServerBox').style.display = '';
+    const sel = document.getElementById('loadExistingSelect');
+    sel.style.display = '';
+    document.getElementById('btnLoadExisting').style.display = '';
+    sel.innerHTML = '';
+    (data.files || []).forEach(f => sel.add(new Option(`${f.mod}/${f.file}`, `${f.mod}/${f.file}`)));
+  } catch (_) {}
+}
+
+document.getElementById('btnLoadExisting').onclick = async () => {
+  const val = document.getElementById('loadExistingSelect').value;
+  if (!val) return;
+  const [mod, file] = val.split('/');
+  const res = await fetch(`/api/load?mod=${encodeURIComponent(mod)}&file=${encodeURIComponent(file)}`);
+  if (res.ok) {
+    const data = await res.json();
+    loadFromJsonObject(data.content);
+    document.getElementById('saveModFolder').value = mod;
+    document.getElementById('saveFileName').value = file;
+    state.idTouched = true;
+    state.fileTouched = true;
+    document.getElementById('hintText').textContent = `Loaded mods/${mod}/forts/${file}`;
+  }
+};
+
+document.getElementById('btnSaveMod').onclick = async () => {
+  const mod = document.getElementById('saveModFolder').value.trim() || 'my_custom_fort';
+  let file = document.getElementById('saveFileName').value.trim() || 'custom_fort.json';
+  if (!file.endsWith('.json')) file += '.json';
+  const res = await fetch('/api/save', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ mod, file, content: buildJsonObject() }),
+  });
+  const data = await res.json();
+  if (data.ok) {
+    document.getElementById('hintText').textContent = `Saved directly to mods/${mod}/forts/${file}!`;
+    checkLocalServer();
+  } else {
+    alert('Save failed: ' + (data.error || 'unknown error'));
+  }
+};
+
+initDropdowns();
+renderRoomPalette();
+renderStage();
+checkLocalServer();
+</script>
+</body>
+</html>

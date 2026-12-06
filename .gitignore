@@ -6,6 +6,7 @@
 *.exp
 *.lib
 *.bak
+*.zip
 
 # Runtime logs & auto-exported scene cache
 mods/modloader.log

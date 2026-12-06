@@ -67,16 +67,42 @@ struct TurretMount {
 };
 
 struct SilhouettePiece {
-    int16_t rect = 16;
-    int16_t w = 128;
-    int16_t h = 128;
-    float   x = 0.0f;
-    float   y = 0.0f;
-    float   sx = 1.0f;
-    float   sy = 1.0f;
-    float   rot = 0.0f; // degrees clockwise
-    int32_t z = -500;
+    int16_t  rect = 16;
+    int16_t  w = 128;
+    int16_t  h = 128;
+    float    x = 0.0f;
+    float    y = 0.0f;
+    float    sx = 1.0f;
+    float    sy = 1.0f;
+    float    rot = 0.0f; // degrees clockwise
+    int32_t  z = -500;
+    uint32_t color = 0xFFFFFFFFu; // 0xFFRRGGBB multiply tint (0xFFFFFFFF = no tint)
 };
+
+uint32_t parse_hex_color(const json::Value& v, uint32_t fallback = 0xFFFFFFFFu) {
+    if (v.is_number()) {
+        return 0xFF000000u | (static_cast<uint32_t>(v.as_int()) & 0xFFFFFFu);
+    }
+    if (v.is_string()) {
+        std::string s = v.as_string();
+        if (!s.empty() && s[0] == '#') s = s.substr(1);
+        else if (s.size() > 2 && s[0] == '0' && (s[1] == 'x' || s[1] == 'X')) s = s.substr(2);
+        if (s.size() == 6) {
+            char* end = nullptr;
+            unsigned long val = std::strtoul(s.c_str(), &end, 16);
+            if (end && *end == '\0') return 0xFF000000u | (static_cast<uint32_t>(val) & 0xFFFFFFu);
+        }
+    }
+    return fallback;
+}
+
+int16_t default_family_icon(int32_t family) {
+    // Base teal icon ID in figure0.png for each of the 7 fort families (0..6):
+    // +0=Teal, +1=Orange, +2=Blue, +3=Purple
+    static const int16_t kBase[7] = {48, 68, 64, 60, 44, 52, 56};
+    if (family >= 0 && family < 7) return kBase[family];
+    return 48; // Raptor Teal
+}
 
 struct FortOverride {
     std::string mod_name;
@@ -86,6 +112,8 @@ struct FortOverride {
     bool new_player_fort = false;
     int32_t parent_family = -1; // -1 = new standalone fort family; 0..6 = add variant to existing family (0=Raptor..6=Rubicon)
     int16_t price = 0;
+    bool has_icon = false;
+    int16_t icon_id = 48; // figure0.png emblem ID (e.g. 44..71)
     std::string description = "Custom Modded Layout";
     uint16_t assigned_gid = 0;
 
@@ -247,6 +275,10 @@ bool load_fort_file(const std::string& mod_name, const std::string& filepath) {
     if (root.has("price") && root.get("price").is_number()) {
         ov.price = static_cast<int16_t>(root.get("price").as_int(0));
     }
+    if (root.has("icon") && root.get("icon").is_number()) {
+        ov.has_icon = true;
+        ov.icon_id = static_cast<int16_t>(root.get("icon").as_int(48));
+    }
     if (root.has("description") && root.get("description").is_string()) {
         ov.description = root.get("description").as_string();
     }
@@ -274,8 +306,9 @@ bool load_fort_file(const std::string& mod_name, const std::string& filepath) {
             p.y    = static_cast<float>(sp.get("y").is_number() ? sp.get("y").nval : 0.0);
             p.sx   = static_cast<float>(sp.get("sx").is_number() ? sp.get("sx").nval : 1.0);
             p.sy   = static_cast<float>(sp.get("sy").is_number() ? sp.get("sy").nval : 1.0);
-            p.rot  = static_cast<float>(sp.get("rot").is_number() ? sp.get("rot").nval : 0.0);
-            p.z    = sp.get("z").as_int(-500);
+            p.rot   = static_cast<float>(sp.get("rot").is_number() ? sp.get("rot").nval : 0.0);
+            p.z     = sp.get("z").as_int(-500);
+            p.color = sp.has("color") ? parse_hex_color(sp.get("color"), 0xFFFFFFFFu) : 0xFFFFFFFFu;
             ov.silhouette_pieces.push_back(p);
         }
     }
@@ -542,8 +575,13 @@ void materialize_new_player_forts_once() {
 // ---------------------------------------------------------------------------
 void dump_vanilla_fort_scenes_once() {
     std::string out_path = get_exe_dir() + "\\fort_scenes_data.js";
-    DWORD attr = GetFileAttributesA(out_path.c_str());
-    if (attr != INVALID_FILE_ATTRIBUTES) return; // already exported
+    {
+        std::ifstream chk(out_path);
+        std::string first_line;
+        if (chk && std::getline(chk, first_line) && first_line.find("v2") != std::string::npos) {
+            return; // already exported v2 (with full stats/grid/rooms/perks)
+        }
+    }
 
     redcon::GameArray* tbl = g_engine.global_object_table();
     if (!tbl || !tbl->data || tbl->length <= 0) return;
@@ -556,7 +594,17 @@ void dump_vanilla_fort_scenes_once() {
     FILE* f = std::fopen(out_path.c_str(), "wb");
     if (!f) return;
 
-    std::fputs("// Auto-exported vanilla fort silhouettes & anchors for REDCON Visual Fort Editor\n", f);
+    auto write_escaped = [&](const std::string& s) {
+        std::fputc('"', f);
+        for (char c : s) {
+            if (c == '"' || c == '\\') std::fputc('\\', f);
+            else if (c == '\n' || c == '\r') continue;
+            std::fputc(c, f);
+        }
+        std::fputc('"', f);
+    };
+
+    std::fputs("// v2 Auto-exported vanilla fort data & silhouettes for REDCON Fort Editor\n", f);
     std::fputs("window.REDCON_SCENES = {\n", f);
     bool first_fort = true;
     int exported_cnt = 0;
@@ -576,8 +624,81 @@ void dump_vanilla_fort_scenes_once() {
         first_fort = false;
         ++exported_cnt;
 
-        std::fprintf(f, "  \"%s\": {\"ox\":%d,\"oy\":%d,\"gw\":%d,\"gh\":%d,\"turrets\":[",
-                     id.c_str(), fs->origin_x, fs->origin_y, fs->grid_w, fs->grid_h);
+        std::string disp_name = redcon::EngineAPI::read_string_utf8(fs->name);
+        std::fprintf(f, "  \"%s\": {\"name\":", id.c_str());
+        write_escaped(disp_name);
+        std::fprintf(f, ",\"hp\":%d,\"soldiers\":%d,\"ammo\":%d,\"power\":%d,\"ox\":%d,\"oy\":%d,\"gw\":%d,\"gh\":%d,\"grid\":[",
+                     static_cast<int>(fs->max_hp), static_cast<int>(fs->soldiers),
+                     static_cast<int>(fs->ammo), static_cast<int>(fs->power),
+                     fs->origin_x, fs->origin_y, fs->grid_w, fs->grid_h);
+
+        if (fs->grid_cells && fs->grid_cells->data && fs->grid_w > 0 && fs->grid_h > 0) {
+            const auto* cells = static_cast<const uint8_t*>(fs->grid_cells->data);
+            for (int32_t y = 0; y < fs->grid_h; ++y) {
+                if (y > 0) std::fputc(',', f);
+                std::fputc('"', f);
+                for (int32_t x = 0; x < fs->grid_w; ++x) {
+                    uint8_t v = cells[y * fs->grid_w + x];
+                    char ch = '.';
+                    if (v == 1) ch = 'U';
+                    else if (v == 2) ch = 'W';
+                    else if (v == 3) ch = 'Y';
+                    else if (v == 4) ch = 'S';
+                    std::fputc(ch, f);
+                }
+                std::fputc('"', f);
+            }
+        }
+
+        std::fputs("],\"rooms\":[", f);
+        if (fs->rooms && fs->rooms->data && fs->room_count > 0) {
+            const auto* rd = static_cast<const int16_t*>(fs->rooms->data);
+            bool first_rm = true;
+            for (int32_t r = 0; r < fs->room_count; ++r) {
+                uint16_t pxy = static_cast<uint16_t>(rd[5 * r + 0]);
+                int rx = static_cast<int8_t>(pxy & 0xFFu);
+                int ry = static_cast<int8_t>((pxy >> 8) & 0xFFu);
+                int rlvl = static_cast<int>(rd[5 * r + 1]);
+                uint16_t rgid = static_cast<uint16_t>(rd[5 * r + 2]);
+                std::string rname = redcon::resolve_gid_name(rgid);
+                if (rname.empty()) continue;
+                if (!first_rm) std::fputc(',', f);
+                first_rm = false;
+                std::fprintf(f, "[%d,%d,\"%s\",%d]", rx, ry, rname.c_str(), rlvl);
+            }
+        }
+
+        std::fputs("],\"towers\":[", f);
+        if (fs->towers && fs->towers->data && fs->tower_count > 0) {
+            const auto* td = static_cast<const int16_t*>(fs->towers->data);
+            bool first_tw = true;
+            for (int32_t t = 0; t < fs->tower_count; ++t) {
+                int slot = static_cast<int>(td[2 * t + 0]);
+                uint16_t tgid = static_cast<uint16_t>(td[2 * t + 1]);
+                std::string tname = redcon::resolve_gid_name(tgid);
+                if (tname.empty()) continue;
+                if (!first_tw) std::fputc(',', f);
+                first_tw = false;
+                std::fprintf(f, "[%d,\"%s\"]", slot, tname.c_str());
+            }
+        }
+
+        std::fputs("],\"perks\":[", f);
+        if (fs->perks && fs->perks->data && fs->perks->length > 0) {
+            const auto* pk = static_cast<const int16_t*>(fs->perks->data);
+            bool first_pk = true;
+            for (int32_t p = 0; p < fs->perks->length && p < 4; ++p) {
+                uint16_t pgid = static_cast<uint16_t>(pk[p]);
+                if (pgid == 0) continue;
+                std::string pname = redcon::resolve_gid_name(pgid);
+                if (pname.empty()) continue;
+                if (!first_pk) std::fputc(',', f);
+                first_pk = false;
+                std::fprintf(f, "\"%s\"", pname.c_str());
+            }
+        }
+
+        std::fputs("],\"turrets\":[", f);
 
         if (fs->turret_mounts && fs->turret_mounts->data && fs->turret_mounts->length > 0) {
             auto* tm = static_cast<const uint32_t*>(fs->turret_mounts->data);
@@ -854,8 +975,8 @@ void build_custom_silhouette(redcon::FortSetup* setup, const FortOverride& ov) {
         sn->z_order = p.z;
         sn->x = px;
         sn->y = py;
-        sn->color = 0xFF000000u; // solid black silhouette
-        sn->alpha = -1;          // opaque
+        sn->color = p.color; // 0xFFRRGGBB multiply tint (0xFFFFFFFF = no tint)
+        sn->alpha = -1;      // opaque
         sn->visible = 1;
         sn->frame_index = 0;
         g_engine.assign_ref(sn->sprite_def, static_cast<redcon::RefObj*>(sdef));
@@ -906,6 +1027,11 @@ void apply_fort_override(redcon::FortSetup* setup, const FortOverride& ov) {
     if (ov.has_name) {
         redcon::GameString* s = g_engine.new_string_utf8(ov.name);
         g_engine.assign_ref(setup->name, s);
+    }
+    if (ov.has_icon) {
+        setup->field_20 = ov.icon_id;
+    } else if (ov.new_player_fort) {
+        setup->field_20 = default_family_icon(ov.parent_family);
     }
     if (ov.has_hp) {
         setup->max_hp = ov.max_hp;

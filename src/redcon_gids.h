@@ -5,7 +5,7 @@
 
 namespace redcon {
 
-inline uint16_t resolve_gid(const std::string& id) {
+inline const std::unordered_map<std::string, uint16_t>& gid_map() {
     static const std::unordered_map<std::string, uint16_t> kMap = {
         // Rooms (33)
         {"room#armory", 0x0135},
@@ -150,8 +150,23 @@ inline uint16_t resolve_gid(const std::string& id) {
         {"perk#wall", 0x0119},
         {"perk#warmaster", 0x011A},
     };
-    auto it = kMap.find(id);
-    return (it != kMap.end()) ? it->second : 0;
+    return kMap;
+}
+
+inline uint16_t resolve_gid(const std::string& id) {
+    const auto& m = gid_map();
+    auto it = m.find(id);
+    return (it != m.end()) ? it->second : 0;
+}
+
+inline std::string resolve_gid_name(uint16_t gid) {
+    static const std::unordered_map<uint16_t, std::string> kRev = []() {
+        std::unordered_map<uint16_t, std::string> r;
+        for (const auto& kv : gid_map()) r[kv.second] = kv.first;
+        return r;
+    }();
+    auto it = kRev.find(gid);
+    return (it != kRev.end()) ? it->second : std::string();
 }
 
 } // namespace redcon
