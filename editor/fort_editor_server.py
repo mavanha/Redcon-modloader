@@ -8,13 +8,41 @@ import json
 import os
 import re
 import socketserver
+import sys
 import threading
 import urllib.parse
 import webbrowser
 
 PORT = 8765
-ROOT_DIR = os.path.dirname(os.path.abspath(__file__))
-MODS_DIR = os.path.join(ROOT_DIR, "mods")
+SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+
+
+def detect_game_dir() -> str:
+    # 1. Explicit CLI arg or REDCON_DIR env var (works from any separate folder)
+    for cand in (sys.argv[1] if len(sys.argv) > 1 else "", os.environ.get("REDCON_DIR", "")):
+        if cand and os.path.isdir(cand):
+            return os.path.abspath(cand)
+    # 2. Check script dir, parent dir (e.g. <REDCON>/editor/), and grandparent dir
+    cur = SCRIPT_DIR
+    for _ in range(3):
+        if (
+            os.path.isfile(os.path.join(cur, "Redcon.exe"))
+            or os.path.isfile(os.path.join(cur, "res", "sprite0.png"))
+        ):
+            return cur
+        parent = os.path.dirname(cur)
+        if parent == cur:
+            break
+        cur = parent
+    # 3. Fallback: check script dir or parent dir for a mods/ folder
+    for cand in (SCRIPT_DIR, os.path.dirname(SCRIPT_DIR)):
+        if os.path.isdir(os.path.join(cand, "mods")):
+            return cand
+    return SCRIPT_DIR
+
+
+GAME_DIR = detect_game_dir()
+MODS_DIR = os.path.join(GAME_DIR, "mods")
 
 
 def strip_json_comments(text: str) -> str:
@@ -27,7 +55,18 @@ def safe_name(name: str) -> str:
 
 class FortEditorHandler(http.server.SimpleHTTPRequestHandler):
     def __init__(self, *args, **kwargs):
-        super().__init__(*args, directory=ROOT_DIR, **kwargs)
+        super().__init__(*args, directory=SCRIPT_DIR, **kwargs)
+
+    def translate_path(self, path):
+        # Serve editor files (HTML/data JS) from SCRIPT_DIR; fall back to GAME_DIR for res/sprite0.png & fort_scenes_data.js
+        local_path = super().translate_path(path)
+        if os.path.exists(local_path):
+            return local_path
+        rel = urllib.parse.unquote(urllib.parse.urlparse(path).path).lstrip("/")
+        game_path = os.path.normpath(os.path.join(GAME_DIR, rel))
+        if game_path.startswith(os.path.normpath(GAME_DIR)) and os.path.exists(game_path):
+            return game_path
+        return local_path
 
     def _send_json(self, code: int, payload: dict):
         body = json.dumps(payload).encode("utf-8")
@@ -108,7 +147,10 @@ if __name__ == "__main__":
     socketserver.TCPServer.allow_reuse_address = True
     with socketserver.TCPServer(("127.0.0.1", PORT), FortEditorHandler) as httpd:
         url = f"http://127.0.0.1:{PORT}/"
-        print(f"REDCON Visual Fort Layout Editor running at {url}")
+        print(f"REDCON Fort Editor running at {url}")
+        print(f"Editor dir: {SCRIPT_DIR}")
+        print(f"Game dir:   {GAME_DIR}")
+        print(f"Mods dir:   {MODS_DIR}")
         print("Press Ctrl+C to stop.")
         threading.Timer(0.6, lambda: webbrowser.open(url)).start()
         try:
