@@ -295,6 +295,13 @@
   .grid-stage.sil-mode .sil-piece.selected {
     outline: 2px dashed #f59e0b;
   }
+  .marquee-box {
+    position: absolute;
+    border: 1px dashed #f59e0b;
+    background: rgba(245, 158, 11, 0.14);
+    pointer-events: none;
+    z-index: 50;
+  }
   .cell {
     position: absolute;
     width: 68px;
@@ -793,12 +800,15 @@ const state = {
   selectedRoomId: DATA.rooms[0]?.id || 'room#cannon',
   selectedSpriteRect: (DATA.sprites && DATA.sprites[0]) ? DATA.sprites[0].rect : 16,
   selectedSilIdx: -1,
+  selectedSilIdxs: new Set(),
   silFilterAll: false,
   isPainting: false,
   paintErase: false,
   dragRoomId: null,
   dragSpriteRect: null,
-  draggingSil: null,    // { idx, startClientX, startClientY, origX, origY, moved }
+  draggingSil: null,    // { items: [{idx, origX, origY, el}], startClientX, startClientY, moved }
+  marquee: null,        // { startClientX, startClientY, el, moved, additive }
+  suppressCanvasClick: false,
   draggingTurret: null, // { idx, el, startClientX, startClientY, origX, origY, moved }
   zoom: 1.0,
   gridVis: 'on', // 'on' | 'dim' | 'hide'
@@ -1045,6 +1055,20 @@ function addSilhouettePiece(rectId, gameX, gameY) {
   };
   state.silhouette.push(piece);
   state.selectedSilIdx = state.silhouette.length - 1;
+  state.selectedSilIdxs = new Set([state.selectedSilIdx]);
+  renderStage();
+}
+
+function clearSilSelection() {
+  state.selectedSilIdx = -1;
+  state.selectedSilIdxs.clear();
+}
+
+function deleteSelectedSilPieces() {
+  if (!state.selectedSilIdxs.size) return;
+  const toDel = state.selectedSilIdxs;
+  state.silhouette = state.silhouette.filter((_, i) => !toDel.has(i));
+  clearSilSelection();
   renderStage();
 }
 
@@ -1057,13 +1081,75 @@ function renderSilInspector() {
   sec.style.display = show ? '' : 'none';
   lbl.textContent = `Wall Pieces (${state.silhouette.length})`;
 
-  const idx = state.selectedSilIdx;
-  if (idx < 0 || idx >= state.silhouette.length) {
+  // Prune any out-of-range selected indices
+  const validSel = [...state.selectedSilIdxs].filter(i => i >= 0 && i < state.silhouette.length).sort((a, b) => a - b);
+  state.selectedSilIdxs = new Set(validSel);
+
+  if (validSel.length === 0) {
     box.innerHTML = state.silhouette.length
-      ? 'Click a wall piece in Walls mode to edit it.'
+      ? 'Click a wall piece to select. Ctrl/Shift+click or Shift+drag box to multi-select.'
       : 'Click canvas or drag a piece from the left in Walls mode.';
     return;
   }
+
+  // Multi-selection group inspector (2+ pieces)
+  if (validSel.length > 1) {
+    const firstCol = normHex(state.silhouette[validSel[0]].color);
+    box.innerHTML = `
+      <div style="display:flex;justify-content:space-between;align-items:center;color:var(--text);font-weight:700;">
+        <span>${validSel.length} pieces selected</span>
+        <button id="silDesel" style="padding:1px 6px;font-size:10px">Deselect</button>
+      </div>
+      <div class="field">
+        <label>Shade / Tint (all selected)</label>
+        <div style="display:flex;gap:4px;align-items:center;">
+          <input id="silColor" type="color" value="${firstCol}" style="width:36px;height:26px;padding:1px;">
+          <button class="sil-preset" data-c="#ffffff" style="flex:1;padding:3px 2px;font-size:10px">None</button>
+          <button class="sil-preset" data-c="#345269" style="flex:1;padding:3px 2px;font-size:10px;background:#345269">Blue</button>
+          <button class="sil-preset" data-c="#99402a" style="flex:1;padding:3px 2px;font-size:10px;background:#99402a">Red</button>
+          <button class="sil-preset" data-c="#344a49" style="flex:1;padding:3px 2px;font-size:10px;background:#344a49">Teal</button>
+        </div>
+      </div>
+      <div style="display:flex;gap:4px;">
+        <button id="silZBack" style="flex:1;padding:4px 2px">Z -10</button>
+        <button id="silZFront" style="flex:1;padding:4px 2px">Z +10</button>
+      </div>
+      <div style="display:flex;gap:5px;margin-top:2px;">
+        <button id="silDup" style="flex:1">Duplicate All</button>
+        <button id="silDel" class="danger" style="flex:1">Delete All</button>
+      </div>
+    `;
+    document.getElementById('silDesel').onclick = () => { clearSilSelection(); renderStage(); };
+    document.getElementById('silColor').oninput = e => {
+      const c = normHex(e.target.value);
+      validSel.forEach(i => { state.silhouette[i].color = c; });
+      renderStage();
+    };
+    box.querySelectorAll('.sil-preset').forEach(btn => {
+      btn.onclick = () => {
+        validSel.forEach(i => { state.silhouette[i].color = btn.dataset.c; });
+        renderStage();
+      };
+    });
+    document.getElementById('silZBack').onclick = () => { validSel.forEach(i => { state.silhouette[i].z -= 10; }); renderStage(); };
+    document.getElementById('silZFront').onclick = () => { validSel.forEach(i => { state.silhouette[i].z += 10; }); renderStage(); };
+    document.getElementById('silDup').onclick = () => {
+      const newSet = new Set();
+      validSel.forEach(i => {
+        const src = state.silhouette[i];
+        state.silhouette.push({ ...src, x: src.x + 24, y: src.y + 12, z: src.z + 1 });
+        newSet.add(state.silhouette.length - 1);
+      });
+      state.selectedSilIdxs = newSet;
+      state.selectedSilIdx = state.silhouette.length - 1;
+      renderStage();
+    };
+    document.getElementById('silDel').onclick = deleteSelectedSilPieces;
+    return;
+  }
+
+  const idx = validSel[0];
+  state.selectedSilIdx = idx;
   const p = state.silhouette[idx];
   const sp = SPRITE_BY_RECT[p.rect];
   const title = sp ? `${sp.name} (#${p.rect})` : `Sprite #${p.rect}`;
@@ -1122,13 +1208,10 @@ function renderSilInspector() {
   document.getElementById('silDup').onclick = () => {
     state.silhouette.push({ ...p, x: p.x + 24, y: p.y + 12, z: p.z + 1 });
     state.selectedSilIdx = state.silhouette.length - 1;
+    state.selectedSilIdxs = new Set([state.selectedSilIdx]);
     renderStage();
   };
-  document.getElementById('silDel').onclick = () => {
-    state.silhouette.splice(idx, 1);
-    state.selectedSilIdx = -1;
-    renderStage();
-  };
+  document.getElementById('silDel').onclick = deleteSelectedSilPieces;
 }
 
 function renderStage() {
@@ -1232,31 +1315,52 @@ function renderStage() {
     const sp = SPRITE_BY_RECT[p.rect];
     if (!sp) return;
     const el = document.createElement('div');
-    el.className = 'sil-piece' + (state.selectedSilIdx === idx ? ' selected' : '');
+    el.className = 'sil-piece' + (state.selectedSilIdxs.has(idx) ? ' selected' : '');
+    el.dataset.silIdx = idx;
     el.style.width = sp.w + 'px';
     el.style.height = sp.h + 'px';
     applySpriteBg(el, sp, p.color);
     el.style.left = (p.x * pxScale) + 'px';
     el.style.top = (p.y * pxScale) + 'px';
     el.style.transform = `translate(-50%, -50%) rotate(${Number(p.rot || 0).toFixed(2)}deg) scale(${(p.sx * pxScale).toFixed(4)}, ${(p.sy * pxScale).toFixed(4)})`;
-    el.title = `${sp.name} (#${p.rect}) — Drag to move | Right-click to delete`;
+    el.title = `${sp.name} (#${p.rect}) — Drag to move | Ctrl/Shift+click to multi-select | Right-click to delete`;
 
     el.addEventListener('mousedown', e => {
       if (state.mode !== 'silhouette') return;
       e.stopPropagation();
       if (e.button === 2) return;
-      state.selectedSilIdx = idx;
+      if (e.ctrlKey || e.shiftKey) {
+        if (state.selectedSilIdxs.has(idx)) {
+          state.selectedSilIdxs.delete(idx);
+          state.selectedSilIdx = state.selectedSilIdxs.size ? [...state.selectedSilIdxs][state.selectedSilIdxs.size - 1] : -1;
+        } else {
+          state.selectedSilIdxs.add(idx);
+          state.selectedSilIdx = idx;
+        }
+        renderStage();
+        return;
+      }
+      if (!state.selectedSilIdxs.has(idx)) {
+        state.selectedSilIdxs = new Set([idx]);
+        state.selectedSilIdx = idx;
+        document.querySelectorAll('.sil-piece.selected').forEach(n => n.classList.remove('selected'));
+        el.classList.add('selected');
+        renderSilInspector();
+      } else {
+        state.selectedSilIdx = idx;
+      }
+      const dragItems = [...state.selectedSilIdxs].map(i => ({
+        idx: i,
+        origX: state.silhouette[i].x,
+        origY: state.silhouette[i].y,
+        el: stage.querySelector(`.sil-piece[data-sil-idx="${i}"]`),
+      }));
       state.draggingSil = {
-        idx,
+        items: dragItems,
         startClientX: e.clientX,
         startClientY: e.clientY,
-        origX: p.x,
-        origY: p.y,
         moved: false,
       };
-      renderSilInspector();
-      document.querySelectorAll('.sil-piece.selected').forEach(n => n.classList.remove('selected'));
-      el.classList.add('selected');
     });
     el.addEventListener('click', e => {
       if (state.mode === 'silhouette') e.stopPropagation();
@@ -1266,8 +1370,13 @@ function renderStage() {
       e.preventDefault();
       e.stopPropagation();
       state.silhouette.splice(idx, 1);
-      if (state.selectedSilIdx === idx) state.selectedSilIdx = -1;
-      else if (state.selectedSilIdx > idx) state.selectedSilIdx--;
+      const nextSel = new Set();
+      state.selectedSilIdxs.forEach(i => {
+        if (i < idx) nextSel.add(i);
+        else if (i > idx) nextSel.add(i - 1);
+      });
+      state.selectedSilIdxs = nextSel;
+      state.selectedSilIdx = nextSel.size ? [...nextSel][nextSel.size - 1] : -1;
       renderStage();
     });
     stage.appendChild(el);
@@ -1418,13 +1527,33 @@ function clientToGameXY(clientX, clientY) {
   };
 }
 
+canvasPadEl.addEventListener('mousedown', e => {
+  if (state.mode !== 'silhouette' || e.button !== 0 || !e.shiftKey) return;
+  e.preventDefault();
+  const box = document.createElement('div');
+  box.className = 'marquee-box';
+  canvasPadEl.appendChild(box);
+  state.marquee = {
+    startClientX: e.clientX,
+    startClientY: e.clientY,
+    el: box,
+    moved: false,
+    additive: e.ctrlKey,
+  };
+});
+
 canvasPadEl.addEventListener('click', e => {
+  if (state.suppressCanvasClick) {
+    state.suppressCanvasClick = false;
+    return;
+  }
   const pt = clientToGameXY(e.clientX, e.clientY);
   if (state.mode === 'turret') {
     if (state.turrets.length >= 4) return;
     state.turrets.push({ x: pt.x, y: pt.y, tower: '' });
     renderStage();
   } else if (state.mode === 'silhouette') {
+    if (e.shiftKey || e.ctrlKey) return;
     addSilhouettePiece(state.selectedSpriteRect, pt.x, pt.y);
   }
 });
@@ -1442,30 +1571,61 @@ canvasPadEl.addEventListener('drop', e => {
 });
 
 window.addEventListener('mousemove', e => {
+  if (state.marquee) {
+    const m = state.marquee;
+    if (!m.moved && Math.hypot(e.clientX - m.startClientX, e.clientY - m.startClientY) >= 4) {
+      m.moved = true;
+    }
+    if (!m.moved) return;
+    const padRect = canvasPadEl.getBoundingClientRect();
+    const x1 = Math.min(m.startClientX, e.clientX) - padRect.left;
+    const y1 = Math.min(m.startClientY, e.clientY) - padRect.top;
+    const x2 = Math.max(m.startClientX, e.clientX) - padRect.left;
+    const y2 = Math.max(m.startClientY, e.clientY) - padRect.top;
+    m.el.style.left = x1 + 'px';
+    m.el.style.top = y1 + 'px';
+    m.el.style.width = (x2 - x1) + 'px';
+    m.el.style.height = (y2 - y1) + 'px';
+    return;
+  }
   if (state.draggingSil) {
     const d = state.draggingSil;
-    const dx = ((e.clientX - d.startClientX) / CELL_PX) * 96;
-    const dy = ((e.clientY - d.startClientY) / CELL_PX) * 96;
-    if (Math.abs(dx) > 1 || Math.abs(dy) > 1) d.moved = true;
-    const p = state.silhouette[d.idx];
-    if (!p) return;
-    p.x = snapVal(d.origX + dx);
-    p.y = snapVal(d.origY + dy);
-    const ix = document.getElementById('silX');
-    const iy = document.getElementById('silY');
-    if (ix) ix.value = p.x;
-    if (iy) iy.value = p.y;
-    const selEl = document.querySelector('.sil-piece.selected');
-    if (selEl) {
-      selEl.style.left = (p.x * (CELL_PX / 96)) + 'px';
-      selEl.style.top = (p.y * (CELL_PX / 96)) + 'px';
+    if (!d.moved) {
+      if (Math.hypot(e.clientX - d.startClientX, e.clientY - d.startClientY) < 4) return;
+      d.moved = true;
+    }
+    const rawDx = ((e.clientX - d.startClientX) / CELL_PX) * 96;
+    const rawDy = ((e.clientY - d.startClientY) / CELL_PX) * 96;
+    const isMulti = d.items.length > 1;
+    const sdx = snapVal(rawDx);
+    const sdy = snapVal(rawDy);
+    const pxScale = CELL_PX / 96;
+    d.items.forEach(it => {
+      const p = state.silhouette[it.idx];
+      if (!p) return;
+      p.x = isMulti ? Math.round(it.origX + sdx) : snapVal(it.origX + rawDx);
+      p.y = isMulti ? Math.round(it.origY + sdy) : snapVal(it.origY + rawDy);
+      if (it.el) {
+        it.el.style.left = (p.x * pxScale) + 'px';
+        it.el.style.top = (p.y * pxScale) + 'px';
+      }
+    });
+    if (!isMulti && d.items.length === 1) {
+      const p = state.silhouette[d.items[0].idx];
+      const ix = document.getElementById('silX');
+      const iy = document.getElementById('silY');
+      if (p && ix) ix.value = p.x;
+      if (p && iy) iy.value = p.y;
     }
     updateJsonPreview();
   } else if (state.draggingTurret) {
     const d = state.draggingTurret;
+    if (!d.moved) {
+      if (Math.hypot(e.clientX - d.startClientX, e.clientY - d.startClientY) < 4) return;
+      d.moved = true;
+    }
     const dx = ((e.clientX - d.startClientX) / CELL_PX) * 96;
     const dy = ((e.clientY - d.startClientY) / CELL_PX) * 96;
-    if (Math.abs(dx) > 1 || Math.abs(dy) > 1) d.moved = true;
     const t = state.turrets[d.idx];
     if (!t) return;
     t.x = snapVal(d.origX + dx);
@@ -1476,14 +1636,48 @@ window.addEventListener('mousemove', e => {
   }
 });
 
-window.addEventListener('mouseup', () => {
+window.addEventListener('mouseup', e => {
   state.isPainting = false;
+  if (state.marquee) {
+    const m = state.marquee;
+    state.marquee = null;
+    if (m.el) m.el.remove();
+    if (m.moved) {
+      state.suppressCanvasClick = true;
+      const gRect = gridStageEl.getBoundingClientRect();
+      const gx1 = ((Math.min(m.startClientX, e.clientX) - gRect.left) / CELL_PX) * 96;
+      const gy1 = ((Math.min(m.startClientY, e.clientY) - gRect.top) / CELL_PX) * 96;
+      const gx2 = ((Math.max(m.startClientX, e.clientX) - gRect.left) / CELL_PX) * 96;
+      const gy2 = ((Math.max(m.startClientY, e.clientY) - gRect.top) / CELL_PX) * 96;
+      if (!m.additive) state.selectedSilIdxs.clear();
+      state.silhouette.forEach((p, idx) => {
+        if (p.x >= gx1 && p.x <= gx2 && p.y >= gy1 && p.y <= gy2) {
+          state.selectedSilIdxs.add(idx);
+          state.selectedSilIdx = idx;
+        }
+      });
+      renderStage();
+    }
+  }
   if (state.draggingSil) {
     state.draggingSil = null;
   }
   if (state.draggingTurret) {
     state.draggingTurret = null;
     renderTurretList();
+  }
+});
+
+window.addEventListener('keydown', e => {
+  if (state.mode !== 'silhouette') return;
+  const tag = document.activeElement?.tagName;
+  if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
+  if (e.key === 'Escape' && state.selectedSilIdxs.size) {
+    clearSilSelection();
+    renderStage();
+  } else if ((e.key === 'Delete' || e.key === 'Backspace') && state.selectedSilIdxs.size) {
+    e.preventDefault();
+    deleteSelectedSilPieces();
   }
 });
 
@@ -1634,7 +1828,7 @@ function loadFromJsonObject(obj) {
       color: normHex(p.color),
     };
   }) : [];
-  state.selectedSilIdx = -1;
+  clearSilSelection();
   if (obj.hp !== undefined) document.getElementById('statHp').value = obj.hp;
   if (obj.soldiers !== undefined) document.getElementById('statCrew').value = obj.soldiers;
   if (obj.ammo !== undefined) document.getElementById('statAmmo').value = obj.ammo;
@@ -1712,7 +1906,7 @@ function setMode(m) {
     paint: 'LMB: paint cell  |  RMB: erase  |  Drag rooms from left',
     room: 'LMB: place room  |  Click room: upgrade  |  RMB: remove',
     turret: 'LMB: place turret (max 4)  |  Drag pin: move  |  RMB: remove',
-    silhouette: 'LMB: place piece  |  Drag: move  |  RMB: delete',
+    silhouette: 'LMB: place/select  |  Ctrl/Shift+click or Shift+drag: multi-select  |  Del: delete  |  RMB: delete',
   };
   document.getElementById('hintText').textContent = hints[m] || '';
   clearHoverHighlights();
@@ -1740,7 +1934,7 @@ document.getElementById('roomSearch').addEventListener('input', renderRoomPalett
 document.getElementById('silSearch').addEventListener('input', renderSilPalette);
 document.getElementById('silTabFeatured').onclick = () => { state.silFilterAll = false; renderSilPalette(); };
 document.getElementById('silTabAll').onclick = () => { state.silFilterAll = true; renderSilPalette(); };
-document.getElementById('btnClearSil').onclick = () => { state.silhouette = []; state.selectedSilIdx = -1; renderStage(); };
+document.getElementById('btnClearSil').onclick = () => { state.silhouette = []; clearSilSelection(); renderStage(); };
 document.getElementById('btnLoadVanilla').onclick = () => {
   const fortId = document.getElementById('sceneDonorSelect').value ||
                  (document.getElementById('fortMode').value === 'override' ? document.getElementById('targetFortSelect').value : '');
