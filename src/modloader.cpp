@@ -177,6 +177,7 @@ SRWLOCK g_hook_lock = SRWLOCK_INIT;
 uint8_t* g_trampoline_compile = nullptr;
 uint8_t* g_trampoline_shop    = nullptr;
 uint8_t* g_trampoline_load    = nullptr;
+uint8_t* g_trampoline_save    = nullptr;
 
 // ---------------------------------------------------------------------------
 // File Helpers
@@ -1160,6 +1161,146 @@ void __fastcall hook_compile_fort_layout(redcon::FortSetup* self, void* /*edx*/)
 }
 
 // ---------------------------------------------------------------------------
+// Hook 3: FortShopEntry::loadSave (sub_4FEAA0) -> Sync save stream even when
+// modded variants are removed or moved to another parent_family!
+// ---------------------------------------------------------------------------
+// Strip any saved rooms/turrets that no longer fit inside a modded fort's resized/reshaped grid
+void sanitize_loaded_fort_save(redcon::FortSetup* fs) {
+    if (!fs || fs->grid_w <= 0 || fs->grid_h <= 0) return;
+
+    if (fs->rooms && fs->rooms->data && fs->room_count > 0) {
+        auto* rd = static_cast<int16_t*>(fs->rooms->data);
+        const auto* cells = (fs->grid_cells && fs->grid_cells->data)
+            ? static_cast<const uint8_t*>(fs->grid_cells->data) : nullptr;
+        redcon::GameArray* tbl = g_engine.global_object_table();
+        int32_t keep = 0;
+        int32_t dropped = 0;
+        for (int32_t r = 0; r < fs->room_count; ++r) {
+            uint16_t pxy = static_cast<uint16_t>(rd[5 * r + 0]);
+            int rx = static_cast<int8_t>(pxy & 0xFFu);
+            int ry = static_cast<int8_t>((pxy >> 8) & 0xFFu);
+            uint16_t rgid = static_cast<uint16_t>(rd[5 * r + 2]);
+            int rw = 1, rh = 1;
+            if (tbl && tbl->data && rgid < static_cast<uint32_t>(tbl->length)) {
+                auto* robj = reinterpret_cast<const uint8_t*>(static_cast<redcon::RefObj**>(tbl->data)[rgid]);
+                if (robj) {
+                    int16_t w = *reinterpret_cast<const int16_t*>(robj + 102);
+                    int16_t h = *reinterpret_cast<const int16_t*>(robj + 104);
+                    if (w >= 1 && w <= 4) rw = w;
+                    if (h >= 1 && h <= 4) rh = h;
+                }
+            }
+            bool valid = (rx >= 0 && ry >= 0 && rx + rw <= fs->grid_w && ry + rh <= fs->grid_h);
+            if (valid && cells) {
+                for (int dy = 0; dy < rh && valid; ++dy) {
+                    for (int dx = 0; dx < rw && valid; ++dx) {
+                        int idx = (ry + dy) * fs->grid_w + (rx + dx);
+                        if (idx >= fs->grid_cells->length || cells[idx] == 0) valid = false;
+                    }
+                }
+            }
+            if (valid) {
+                if (keep != r) {
+                    std::memcpy(&rd[5 * keep], &rd[5 * r], 5 * sizeof(int16_t));
+                }
+                ++keep;
+            } else {
+                ++dropped;
+            }
+        }
+        if (dropped > 0) {
+            fs->room_count = keep;
+            log_line("[WARN] Stripped " + std::to_string(dropped) +
+                     " out-of-bounds saved room(s) from \"" +
+                     redcon::EngineAPI::read_string_utf8(fs->id) + "\" (grid " +
+                     std::to_string(fs->grid_w) + "x" + std::to_string(fs->grid_h) + ").");
+        }
+    }
+
+    if (fs->towers && fs->towers->data && fs->tower_count > 0) {
+        int32_t max_slots = (fs->turret_mounts) ? fs->turret_mounts->length : 0;
+        auto* td = static_cast<int16_t*>(fs->towers->data);
+        int32_t keep = 0;
+        int32_t dropped = 0;
+        for (int32_t t = 0; t < fs->tower_count; ++t) {
+            int slot = static_cast<int>(td[2 * t + 0]);
+            if (slot >= 0 && slot < max_slots) {
+                if (keep != t) {
+                    td[2 * keep + 0] = td[2 * t + 0];
+                    td[2 * keep + 1] = td[2 * t + 1];
+                }
+                ++keep;
+            } else {
+                ++dropped;
+            }
+        }
+        if (dropped > 0) {
+            fs->tower_count = keep;
+            log_line("[WARN] Stripped " + std::to_string(dropped) +
+                     " out-of-bounds saved turret(s) from \"" +
+                     redcon::EngineAPI::read_string_utf8(fs->id) + "\".");
+        }
+    }
+}
+
+void discard_one_saved_fort(redcon::RefObj* stream) {
+    redcon::FortSetup* dummy = g_engine.new_fort_setup();
+    ++dummy->refcount;
+    g_engine.assign_ref(dummy->rooms,  g_engine.new_i16_array(0));
+    g_engine.assign_ref(dummy->towers, g_engine.new_i16_array(0));
+    g_engine.assign_ref(dummy->perks,  g_engine.new_i16_array(4));
+    ++stream->refcount;
+    g_engine.fn<redcon::FnFortSetupLoadSave>(redcon::rva::kFortSetupLoadSave)(dummy, stream);
+    g_engine.release(dummy);
+}
+
+int32_t __fastcall hook_fort_shop_load_save(redcon::FortShopEntry* self, void* /*edx*/, redcon::RefObj* stream) {
+    if (!stream) return 0;
+
+    // Read the 1-byte variant bitmask for this fort family
+    uint32_t mask = g_engine.fn<redcon::FnReadSaveBitmask>(redcon::rva::kReadSaveBitmask)(stream) & 0xFFu;
+    uint32_t remaining = mask;
+
+    redcon::GameArray* tbl = g_engine.global_object_table();
+    redcon::FortShopEntry* cur = self ? self->head_entry : nullptr;
+    while (cur) {
+        int vidx = cur->variant_index;
+        if (vidx >= 0 && vidx < 8 && (remaining & (1u << vidx)) != 0) {
+            remaining &= ~(1u << vidx);
+            uint16_t gid = static_cast<uint16_t>(cur->fort_setup_gid);
+            if (tbl && tbl->data && gid < static_cast<uint32_t>(tbl->length)) {
+                auto* fs = static_cast<redcon::FortSetup*>(static_cast<redcon::RefObj**>(tbl->data)[gid]);
+                if (fs) {
+                    ++stream->refcount;
+                    g_engine.fn<redcon::FnFortSetupLoadSave>(redcon::rva::kFortSetupLoadSave)(fs, stream);
+                    sanitize_loaded_fort_save(fs);
+                } else {
+                    discard_one_saved_fort(stream);
+                }
+            } else {
+                discard_one_saved_fort(stream);
+            }
+        }
+        cur = cur->next_variant;
+    }
+
+    // Consume any leftover bits for variants that were moved to another family or deleted,
+    // keeping the save stream 100% aligned for subsequent forts!
+    if (remaining != 0) {
+        log_line("[WARN] Save file had orphaned fort variant bitmask 0x" +
+                 std::to_string(remaining) + " (moved/deleted mod fort) — safely skipping.");
+        for (int bit = 0; bit < 8; ++bit) {
+            if ((remaining & (1u << bit)) != 0) {
+                discard_one_saved_fort(stream);
+            }
+        }
+    }
+
+    g_engine.release(stream);
+    return reinterpret_cast<int32_t>(stream);
+}
+
+// ---------------------------------------------------------------------------
 // Generic Verified 5-Byte x86 Trampoline Installer (Prologue: 55 8B EC 6A FF)
 // ---------------------------------------------------------------------------
 bool install_5byte_hook(uintptr_t base, uintptr_t rva, void* hook_fn, uint8_t*& out_trampoline, const char* label) {
@@ -1223,6 +1364,9 @@ BOOL CALLBACK init_modloader_cb(PINIT_ONCE, PVOID, PVOID*) {
     install_5byte_hook(base, redcon::rva::kShopCatalogLoad,
                        reinterpret_cast<void*>(&hook_shop_catalog_load),
                        g_trampoline_shop, "ShopCatalog::load");
+    install_5byte_hook(base, redcon::rva::kFortShopLoadSave,
+                       reinterpret_cast<void*>(&hook_fort_shop_load_save),
+                       g_trampoline_save, "FortShopEntry::loadSave");
     return TRUE;
 }
 

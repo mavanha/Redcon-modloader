@@ -603,15 +603,9 @@
       </div>
 
       <div id="newFortFields">
-        <div class="row2">
-          <div class="field">
-            <label>ID</label>
-            <input id="newFortId" value="player#fort_custom">
-          </div>
-          <div class="field">
-            <label>Price</label>
-            <input id="fortPrice" type="number" value="0" min="0">
-          </div>
+        <div class="field">
+          <label>ID</label>
+          <input id="newFortId" value="player#fort_custom">
         </div>
         <div class="field" style="margin-top:6px">
           <label>Description</label>
@@ -899,22 +893,27 @@ function renderRoomPalette() {
   });
 }
 
-function cellAllowsRoom(cellType, roomSlot) {
-  if (cellType === '.') return false;
-  if (cellType === 'Y') return true;
-  if (cellType === 'W') return roomSlot === 'W';
-  if (cellType === 'U') return roomSlot === 'U';
-  if (cellType === 'S') return true;
-  return false;
+const CELL_BIT = { '.': 0, 'U': 1, 'W': 2, 'Y': 3, 'S': 4 };
+
+function cellAllowsMask(cellType, tileMask) {
+  const b = CELL_BIT[cellType] || 0;
+  if (b === 0) return false;
+  if (b === 4) return true; // enemy structural block cell
+  return (b & tileMask) !== 0;
 }
 
 function canPlaceRoom(roomId, x, y) {
   const spec = ROOM_BY_ID[roomId];
   if (!spec) return false;
   if (x < 0 || y < 0 || x + spec.w > state.cols || y + spec.h > state.rows) return false;
+  const defaultMask = (spec.slot === 'W') ? 2 : 1;
   for (let dy = 0; dy < spec.h; dy++) {
     for (let dx = 0; dx < spec.w; dx++) {
-      if (!cellAllowsRoom(state.grid[y + dy][x + dx], spec.slot)) return false;
+      const idx = dy * spec.w + dx;
+      const tileMask = (Array.isArray(spec.slotMasks) && spec.slotMasks[idx] !== undefined)
+        ? spec.slotMasks[idx]
+        : defaultMask;
+      if (!cellAllowsMask(state.grid[y + dy][x + dx], tileMask)) return false;
     }
   }
   for (const r of state.rooms) {
@@ -1722,7 +1721,7 @@ function buildJsonObject() {
     obj.id = document.getElementById('newFortId').value.trim() || 'player#custom_fort';
     obj.name = document.getElementById('fortName').value.trim();
     obj.description = document.getElementById('fortDesc').value.trim();
-    obj.price = parseInt(document.getElementById('fortPrice').value) || 0;
+    obj.price = 0;
     obj.parent_family = parseInt(document.getElementById('parentFamily').value);
     const iconBase = parseInt(document.getElementById('iconEmblem').value) || 48;
     const iconShade = parseInt(document.getElementById('iconShade').value) || 0;
@@ -1797,7 +1796,6 @@ function loadFromJsonObject(obj) {
   if (isNew) {
     document.getElementById('newFortId').value = obj.id || obj.target || 'player#custom_fort';
     document.getElementById('fortDesc').value = obj.description || 'Custom Modded Layout';
-    document.getElementById('fortPrice').value = obj.price ?? 0;
     const pf = obj.parent_family ?? 0;
     document.getElementById('parentFamily').value = String(pf);
     const ic = (obj.icon !== undefined) ? obj.icon : (FAMILY_ICON_BASE[pf] ?? 48);
@@ -1868,8 +1866,8 @@ function loadFromJsonObject(obj) {
 }
 
 function resizeGrid(newCols, newRows) {
-  newCols = Math.max(1, Math.min(8, newCols));
-  newRows = Math.max(1, Math.min(6, newRows));
+  newCols = Math.max(1, Math.min(32, newCols));
+  newRows = Math.max(1, Math.min(8, newRows));
   const deltaRows = newRows - state.rows; // >0 adds rows at top; <0 trims rows from top so ground stays fixed
   const next = [];
   for (let y = 0; y < newRows; y++) {
@@ -1952,16 +1950,16 @@ document.getElementById('btnLoadVanilla').onclick = () => {
 
   // Load grid (full v2 data if available, otherwise allocate gw x gh empty grid)
   if (Array.isArray(sc.grid) && sc.grid.length) {
-    state.rows = Math.min(6, sc.grid.length);
-    state.cols = Math.min(8, Math.max(...sc.grid.map(s => s.length)));
+    state.rows = Math.min(8, sc.grid.length);
+    state.cols = Math.min(32, Math.max(...sc.grid.map(s => s.length)));
     state.grid = sc.grid.slice(0, state.rows).map(s => {
       const arr = s.split('').slice(0, state.cols);
       while (arr.length < state.cols) arr.push('.');
       return arr;
     });
   } else if (sc.gw > 0 && sc.gh > 0) {
-    state.cols = Math.min(8, sc.gw);
-    state.rows = Math.min(6, sc.gh);
+    state.cols = Math.min(32, sc.gw);
+    state.rows = Math.min(8, sc.gh);
     state.grid = Array.from({length: state.rows}, () => Array(state.cols).fill('Y'));
   }
 
@@ -2081,7 +2079,7 @@ document.getElementById('btnClearAll').onclick = () => {
 document.getElementById('newFortId').addEventListener('input', () => { state.idTouched = true; });
 document.getElementById('saveFileName').addEventListener('input', () => { state.fileTouched = true; });
 
-['fortMode','newFortId','fortPrice','fortDesc','parentFamily','iconEmblem','iconShade','targetFortSelect','sceneDonorSelect','autoSilhouette','replaceSilhouette','clearStockTurrets','fortName','statHp','statCrew','statAmmo','statPower','perk0','perk1','perk2','perk3']
+['fortMode','newFortId','fortDesc','parentFamily','iconEmblem','iconShade','targetFortSelect','sceneDonorSelect','autoSilhouette','replaceSilhouette','clearStockTurrets','fortName','statHp','statCrew','statAmmo','statPower','perk0','perk1','perk2','perk3']
   .forEach(id => document.getElementById(id).addEventListener('input', () => {
     if (id === 'fortName') syncDynamicNamesFromTitle();
     if (id === 'parentFamily') {

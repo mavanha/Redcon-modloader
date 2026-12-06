@@ -57,6 +57,11 @@ class FortEditorHandler(http.server.SimpleHTTPRequestHandler):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, directory=SCRIPT_DIR, **kwargs)
 
+    def end_headers(self):
+        self.send_header("Cache-Control", "no-store, no-cache, must-revalidate")
+        self.send_header("Pragma", "no-cache")
+        super().end_headers()
+
     def translate_path(self, path):
         # Serve editor files (HTML/data JS) from SCRIPT_DIR; fall back to GAME_DIR for res/sprite0.png & fort_scenes_data.js
         local_path = super().translate_path(path)
