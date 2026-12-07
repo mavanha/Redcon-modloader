@@ -1,4 +1,4 @@
-# Build artifacts & binaries (publish CrashRpt1402.dll via GitHub Releases)
+# Build artifacts & binaries (publish CrashRpt1402.dll / d3d11.dll via GitHub Releases)
 *.dll
 *.o
 *.obj

@@ -1,0 +1,172 @@
+#pragma once
+#include <cstdint>
+#include <string>
+#include <unordered_map>
+
+namespace redcon {
+
+inline const std::unordered_map<std::string, uint16_t>& gid_map() {
+    static const std::unordered_map<std::string, uint16_t> kMap = {
+        // Rooms (33)
+        {"room#armory", 0x01A3},
+        {"room#blast_engine", 0x01A4},
+        {"room#blimp_command", 0x01A5},
+        {"room#blimp_command_test", 0x01A6},
+        {"room#block", 0x01A7},
+        {"room#cannon", 0x01A8},
+        {"room#cannon_big", 0x01A9},
+        {"room#cannon_small", 0x01BF},
+        {"room#clandestine", 0x01C0},
+        {"room#defense_control", 0x01C1},
+        {"room#icbm_1", 0x01C2},
+        {"room#icbm_2", 0x01C3},
+        {"room#icbm_3", 0x01C4},
+        {"room#infirmary", 0x01CB},
+        {"room#ion_b", 0x01CC},
+        {"room#ion_s", 0x01CF},
+        {"room#kinetic_shield", 0x01D2},
+        {"room#kinetic_shield_2", 0x01D3},
+        {"room#laser", 0x01D4},
+        {"room#laser_b", 0x01D5},
+        {"room#master", 0x01DC},
+        {"room#master_x", 0x01E2},
+        {"room#mortar_b", 0x01E4},
+        {"room#mortar_s", 0x01EE},
+        {"room#munitions", 0x01F1},
+        {"room#nuclear_gen", 0x01F2},
+        {"room#radar", 0x01F3},
+        {"room#revolver", 0x01F4},
+        {"room#rocket_n", 0x01FA},
+        {"room#rocket_s", 0x01FC},
+        {"room#rocket_t", 0x01FD},
+        {"room#scrambler", 0x01FE},
+        {"room#sniper", 0x0200},
+        // Active Defense Towers (3)
+        {"tower#flak", 0x027C},
+        {"tower#laser", 0x027F},
+        {"tower#turret", 0x0282},
+        // Perks (103)
+        {"perk#above", 0x0122},
+        {"perk#air", 0x0123},
+        {"perk#autoloaders", 0x0124},
+        {"perk#autoloaders_2", 0x0125},
+        {"perk#autoloaders_3", 0x0126},
+        {"perk#bloodlust", 0x0127},
+        {"perk#bloodlust_2", 0x0128},
+        {"perk#bloodlust_3", 0x0129},
+        {"perk#bombardment", 0x012A},
+        {"perk#bombardment_2", 0x012B},
+        {"perk#bombardment_3", 0x012C},
+        {"perk#camouflage", 0x012D},
+        {"perk#camouflage_2", 0x012E},
+        {"perk#camouflage_3", 0x012F},
+        {"perk#coating", 0x0130},
+        {"perk#coating_2", 0x0131},
+        {"perk#coating_3", 0x0132},
+        {"perk#death", 0x0133},
+        {"perk#death_2", 0x0134},
+        {"perk#death_3", 0x0135},
+        {"perk#doors", 0x0136},
+        {"perk#doors_2", 0x0137},
+        {"perk#doors_3", 0x0138},
+        {"perk#elite", 0x0139},
+        {"perk#expendables", 0x013A},
+        {"perk#expendables_2", 0x013B},
+        {"perk#hammers", 0x013C},
+        {"perk#hammers_2", 0x013D},
+        {"perk#hammers_3", 0x013E},
+        {"perk#helmets", 0x013F},
+        {"perk#helmets_2", 0x0140},
+        {"perk#helmets_3", 0x0141},
+        {"perk#jackboots", 0x0142},
+        {"perk#jackhammers", 0x0143},
+        {"perk#jackhammers_2", 0x0144},
+        {"perk#jackhammers_3", 0x0145},
+        {"perk#measures", 0x0146},
+        {"perk#measures_2", 0x0147},
+        {"perk#measures_3", 0x0148},
+        {"perk#microfiltration", 0x0149},
+        {"perk#napalm", 0x014A},
+        {"perk#napalm_2", 0x014B},
+        {"perk#napalm_3", 0x014C},
+        {"perk#onslaught", 0x014D},
+        {"perk#onslaught_2", 0x014E},
+        {"perk#onslaught_3", 0x014F},
+        {"perk#overcharge", 0x0150},
+        {"perk#overclocking", 0x0151},
+        {"perk#overclocking_2", 0x0152},
+        {"perk#overclocking_3", 0x0153},
+        {"perk#painkillers", 0x0154},
+        {"perk#painkillers_2", 0x0155},
+        {"perk#painkillers_3", 0x0156},
+        {"perk#powercell", 0x0157},
+        {"perk#powercell_2", 0x0158},
+        {"perk#powercell_3", 0x0159},
+        {"perk#prototype", 0x015A},
+        {"perk#race", 0x015B},
+        {"perk#reserves", 0x015C},
+        {"perk#rocketeering", 0x015D},
+        {"perk#rocketeering_2", 0x015E},
+        {"perk#rocketeering_3", 0x015F},
+        {"perk#sacrifice", 0x0160},
+        {"perk#sacrifice_2", 0x0161},
+        {"perk#sacrifice_3", 0x0162},
+        {"perk#safe", 0x0163},
+        {"perk#safe_2", 0x0164},
+        {"perk#safe_3", 0x0165},
+        {"perk#shell", 0x0166},
+        {"perk#shield", 0x0167},
+        {"perk#shield_2", 0x0168},
+        {"perk#shield_3", 0x0169},
+        {"perk#shot", 0x016A},
+        {"perk#shot_2", 0x016B},
+        {"perk#shot_3", 0x016C},
+        {"perk#stand", 0x016D},
+        {"perk#stand_2", 0x016E},
+        {"perk#stand_3", 0x016F},
+        {"perk#storm", 0x0170},
+        {"perk#storm_2", 0x0171},
+        {"perk#storm_3", 0x0172},
+        {"perk#superconcrete", 0x0173},
+        {"perk#superconcrete_2", 0x0174},
+        {"perk#superconcrete_3", 0x0175},
+        {"perk#superpower", 0x0176},
+        {"perk#supply", 0x0177},
+        {"perk#supply_2", 0x0178},
+        {"perk#supply_3", 0x0179},
+        {"perk#surprise", 0x017A},
+        {"perk#surprise_2", 0x017B},
+        {"perk#surprise_3", 0x017C},
+        {"perk#thieves", 0x017D},
+        {"perk#thieves_2", 0x017E},
+        {"perk#thieves_3", 0x017F},
+        {"perk#turbocharger", 0x0180},
+        {"perk#turbocharger_2", 0x0181},
+        {"perk#turbocharger_3", 0x0182},
+        {"perk#ventilation", 0x0183},
+        {"perk#ventilation_2", 0x0184},
+        {"perk#ventilation_3", 0x0185},
+        {"perk#volunteer", 0x0186},
+        {"perk#wall", 0x0187},
+        {"perk#warmaster", 0x0188},
+    };
+    return kMap;
+}
+
+inline uint16_t resolve_gid(const std::string& id) {
+    const auto& m = gid_map();
+    auto it = m.find(id);
+    return (it != m.end()) ? it->second : 0;
+}
+
+inline std::string resolve_gid_name(uint16_t gid) {
+    static const std::unordered_map<uint16_t, std::string> kRev = []() {
+        std::unordered_map<uint16_t, std::string> r;
+        for (const auto& kv : gid_map()) r[kv.second] = kv.first;
+        return r;
+    }();
+    auto it = kRev.find(gid);
+    return (it != kRev.end()) ? it->second : std::string();
+}
+
+} // namespace redcon

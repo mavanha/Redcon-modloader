@@ -1,23 +1,32 @@
 # REDCON Fort ModLoader
 
-A mod loader for **REDCON (Steam v1.3.0)** that lets you edit any vanilla player or enemy fortress, or add brand-new playable fortresses to the layouts menu.
+A mod loader for **REDCON** supporting both **PC v1.3.0 (32-bit)** and **PC v2.2.0 (64-bit)** that lets you edit any vanilla player or enemy fortress, or add brand-new playable fortresses to the layouts menu.
 
-Everything is done with plain text (`.json`) files inside a `mods/` folder. You do not need to patch `Redcon.exe` or unpack the game's data files.
+Everything is done with plain text (`.json`) files inside a `mods/` folder. You do not need to patch `Redcon.exe` or unpack the game's data files, and **the exact same mod `.json` files work on both v1.3.0 and v2.2.0**.
 
 ## What it can do
 
 - **Edit any vanilla fort:** Change the layout, HP, soldiers, ammo, power, starting rooms, turrets, perks, or walls of any existing player or enemy fort.
 - **Add new playable forts:** Put your own custom layouts straight into the in-game **Layouts** menu under any of the 7 fort families.
+- **Expanded engine limits:** Supports up to **64 grid cells** (`width * height <= 64`).
 - **Change how forts look:** Copy the outer walls from any vanilla fort, let the loader auto-fill concrete blocks behind your rooms, or build a custom fortress shape out of the game's wall/crane/antenna pieces.
 
 ## How to install
 
-1. Open your REDCON game folder (where `Redcon.exe` is).
+### REDCON v2.2.0 (64-bit PC)
+1. Open your REDCON v2.2.0 game folder (where `Redcon.exe` is).
+2. Download the **v2.2.0** release (or build `pc-v2.2.0`) and copy `d3d11.dll` and the `mods/` folder next to `Redcon.exe`.
+3. Start the game normally.
+
+To uninstall, simply delete `d3d11.dll`.
+
+### REDCON v1.3.0 (32-bit PC)
+1. Open your REDCON v1.3.0 game folder (where `Redcon.exe` is).
 2. Find `CrashRpt1402.dll` and rename it to `CrashRpt1402.dll.bak` so you have a backup.
-3. Download the release (or build it yourself) and copy the new `CrashRpt1402.dll` and the `mods/` folder into your REDCON folder, right next to `Redcon.exe`.
+3. Download the **v1.3.0** release (or build `pc-v1.3.0`) and copy the new `CrashRpt1402.dll` and the `mods/` folder next to `Redcon.exe`.
 4. Start the game normally.
 
-If you ever want to uninstall it, just delete the modded `CrashRpt1402.dll` and rename your backup back to `CrashRpt1402.dll`.
+To uninstall, delete the modded `CrashRpt1402.dll` and rename your backup back to `CrashRpt1402.dll`.
 
 If a mod isn't showing up, open `mods/modloader.log` in Notepad to see what loaded and if there were any typos in your files.
 
@@ -133,7 +142,7 @@ The `"grid"` draws your fort layout from top row to bottom row. Each letter is o
 | `Y` | Any room (weapon or utility) |
 | `S` | Structural block slot used by enemy forts |
 
-**Important limit:** `width * height` cannot be more than **32 cells** total (for example, `8x4` is okay, `8x5` is too big). This is a hard limit inside `Redcon.exe`.
+**Important limit:** `width * height` can be up to **64 cells** total (from the vanilla 32-cell cap).
 
 ### All fort settings
 
@@ -153,7 +162,7 @@ The `"grid"` draws your fort layout from top row to bottom row. Each letter is o
 | `grid` | The room grid (rows of `.`, `U`, `W`, `Y`, `S`). |
 | `origin_x`, `origin_y` | Optional manual shift for where the fort sits on screen. Usually you can leave these out and let the loader line it up for you. |
 | `rooms` | Pre-built rooms: `{ "x": 0, "y": 0, "room": "room#cannon", "level": 0 }`. Note: `x` and `y` count from `0` at the top-left of your grid, and `level` also starts at `0` (`0` = Lvl 1, `1` = Lvl 2, `2` = Lvl 3). |
-| `turret_mounts` | Up to **4** active defense turret spots: `[{ "x": 48, "y": -8 }]`. Use `[]` to remove all default turret spots from the copied fort, or leave this line out to keep them. |
+| `turret_mounts` | Up to **8** active defense turret spots: `[{ "x": 48, "y": -8 }]`. Use `[]` to remove all default turret spots from the copied fort, or leave this line out to keep them. |
 | `installed_turrets` | Pre-built turrets on those mounts: `[{ "slot": 0, "tower": "tower#flak" }]`. Valid types: `tower#flak`, `tower#laser`, `tower#turret`. |
 | `perks` | Up to 4 perk IDs, like `["perk#autoloaders", "perk#superconcrete"]`. |
 
@@ -256,23 +265,34 @@ Tip: A `128x128` concrete block (`rect` 16, 17, 18, or 65) with `sx: 0.844, sy: 
 
 ## IDs
 
-For the full list of room IDs (`room#*`), perk IDs (`perk#*`) and turret IDs (`tower#*`), check [src/redcon_gids.h](src/redcon_gids.h).
+For the full list of room IDs (`room#*`), perk IDs (`perk#*`) and turret IDs (`tower#*`), check [pc-v2.2.0/redcon_gids.h](pc-v2.2.0/redcon_gids.h) or [pc-v1.3.0/redcon_gids.h](pc-v1.3.0/redcon_gids.h). Always use string IDs (e.g. `"room#omega"`, `"tower#flak"`) so your mods stay compatible across all REDCON versions.
 
 ## Limits & troubleshooting
 
-- **Max 32 grid cells:** `width * height` must be 32 or less.
-- **Max 4 turret mounts:** The game won't take more than 4 active defense spots per fort.
-- **Shrinking a fort on an existing save:** If you shrink a fort that you're currently using in a save file and it still has rooms built outside the new grid, clear those rooms first (or just make a separate `new_player_fort` instead of editing the one in your active save).
+- **Max 64 grid cells:** `width * height` must be 64 or less.
+- **Max 8 turret mounts:** Up to 8 active defense turret spots per fort.
+- **Shrinking a fort on an existing save:** The loader automatically strips out-of-bounds rooms/turrets and skips orphaned mod fort variants when loading saves.
 - **Mod didn't load / game didn't change:** Check `mods/modloader.log`. Most of the time it's a missing comma or extra comma in a `.json` file, or `"enabled"` is set to `false` in `mod.json`.
 
 ## Building from source
 
-Only needed if you want to compile `CrashRpt1402.dll` yourself.
+Only needed if you want to compile yourself.
 
-Requires 32-bit MinGW-w64 (`i686-w64-mingw32-g++`, for example via MSYS2 with `pacman -S mingw-w64-i686-gcc`):
+### PC v2.2.0 (`d3d11.dll`, 64-bit)
+Requires 64-bit MinGW-w64 (MSYS2 UCRT64: `pacman -S mingw-w64-ucrt-x86_64-gcc`):
 
 ```bat
-cd src
+cd pc-v2.2.0
+build.bat
+```
+
+This builds `d3d11.dll` in the repo root.
+
+### PC v1.3.0 (`CrashRpt1402.dll`, 32-bit)
+Requires 32-bit MinGW-w64 (MSYS2 MINGW32: `pacman -S mingw-w64-i686-gcc`):
+
+```bat
+cd pc-v1.3.0
 build.bat
 ```
 
