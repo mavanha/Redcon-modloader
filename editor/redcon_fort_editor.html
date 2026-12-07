@@ -559,7 +559,7 @@
         <button id="rowMinus">-</button>
         <strong id="rowVal" style="font-family:Consolas,monospace;min-width:14px;text-align:center">3</strong>
         <button id="rowPlus">+</button>
-        <span class="cap-pill" id="capPill">15/32</span>
+        <span class="cap-pill" id="capPill">15/64</span>
       </div>
       <div class="tool-group">
         <button id="zoomOut" title="Zoom out (Ctrl+Wheel)">-</button>
@@ -1279,8 +1279,8 @@ function renderStage() {
   document.getElementById('colVal').textContent = state.cols;
   document.getElementById('rowVal').textContent = state.rows;
   const cap = document.getElementById('capPill');
-  cap.textContent = `${total}/32`;
-  cap.className = 'cap-pill' + (total > 32 ? ' warn' : '');
+  cap.textContent = `${total}/64`;
+  cap.className = 'cap-pill' + (total > 64 ? ' warn' : '');
 
   // Optional preview of auto_silhouette concrete blocks (rect #16)
   if (document.getElementById('autoSilhouette').checked && SPRITE_BY_RECT[16]) {
@@ -1548,7 +1548,7 @@ canvasPadEl.addEventListener('click', e => {
   }
   const pt = clientToGameXY(e.clientX, e.clientY);
   if (state.mode === 'turret') {
-    if (state.turrets.length >= 4) return;
+    if (state.turrets.length >= 8) return;
     state.turrets.push({ x: pt.x, y: pt.y, tower: '' });
     renderStage();
   } else if (state.mode === 'silhouette') {
@@ -1903,7 +1903,7 @@ function setMode(m) {
   const hints = {
     paint: 'LMB: paint cell  |  RMB: erase  |  Drag rooms from left',
     room: 'LMB: place room  |  Click room: upgrade  |  RMB: remove',
-    turret: 'LMB: place turret (max 4)  |  Drag pin: move  |  RMB: remove',
+    turret: 'LMB: place turret (max 8)  |  Drag pin: move  |  RMB: remove',
     silhouette: 'LMB: place/select  |  Ctrl/Shift+click or Shift+drag: multi-select  |  Del: delete  |  RMB: delete',
   };
   document.getElementById('hintText').textContent = hints[m] || '';

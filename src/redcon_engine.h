@@ -13,6 +13,8 @@ namespace rva {
     constexpr uintptr_t kRecalcFortTotals   = 0x000D51C0; // sub_4D51C0: int* __thiscall(FortSetup*)
     constexpr uintptr_t kShopCatalogLoad    = 0x000FC570; // sub_4FC570: int __thiscall(ShopCatalog*, void* stream)
     constexpr uintptr_t kLoadGameData       = 0x00020F60; // sub_420F60: int __cdecl(int a1)
+    constexpr uintptr_t kFortCtor           = 0x000C84B0; // sub_4C84B0: Fort* __thiscall(Fort*)
+    constexpr uintptr_t kFortHelperCtor     = 0x000D1ED0; // sub_4D1ED0: FortHelper* __thiscall(void*)
     constexpr uintptr_t kFortShopLoadSave   = 0x000FEAA0; // sub_4FEAA0: int __thiscall(FortShopEntry*, Stream*)
     constexpr uintptr_t kReadSaveBitmask    = 0x0006E650; // sub_46E650: uint32 __thiscall(Stream*)
     constexpr uintptr_t kFortSetupLoadSave  = 0x000D5E30; // sub_4D5E30: int __thiscall(FortSetup*, Stream*)
@@ -33,6 +35,8 @@ namespace rva {
     constexpr uintptr_t kFortShopVtable     = 0x001C9148; // off_5C9148
     constexpr uintptr_t kWeakRefCleanupPtr  = 0x001FBD2C; // dword_5FBD2C
     constexpr uintptr_t kGlobalObjectTable  = 0x001FC10C; // dword_5FC10C (GameArray* of 3839 RefObj*)
+    constexpr uintptr_t kStaticFortScratch  = 0x001FC5A4; // dword_5FC5A4 (o3.s0.f3481s1: static Room*[32])
+    constexpr uintptr_t kStaticAiScratch    = 0x001FC6B0; // dword_5FC6B0 (n3.a.f2785n: static int[32])
 }
 
 struct RefObj {
@@ -199,6 +203,8 @@ using FnShopCatalogLoad   = int32_t(__thiscall*)(ShopCatalog*, void*);
 using FnFortShopLoadSave  = int32_t(__thiscall*)(FortShopEntry*, RefObj*);
 using FnReadSaveBitmask   = uint32_t(__thiscall*)(RefObj*);
 using FnFortSetupLoadSave = int32_t(__thiscall*)(FortSetup*, RefObj*);
+using FnFortCtor          = int32_t(__thiscall*)(void*);
+using FnFortHelperCtor    = int32_t(__thiscall*)(void*);
 using FnLoadGameData      = int32_t(__cdecl*)(int32_t);
 using FnWeakCleanup       = void(__cdecl*)(void*);
 using FnScalarDelete      = void(__thiscall*)(RefObj*, int32_t);

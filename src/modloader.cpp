@@ -178,6 +178,8 @@ uint8_t* g_trampoline_compile = nullptr;
 uint8_t* g_trampoline_shop    = nullptr;
 uint8_t* g_trampoline_load    = nullptr;
 uint8_t* g_trampoline_save    = nullptr;
+uint8_t* g_trampoline_fort    = nullptr;
+uint8_t* g_trampoline_helper  = nullptr;
 
 // ---------------------------------------------------------------------------
 // File Helpers
@@ -354,9 +356,9 @@ bool load_fort_file(const std::string& mod_name, const std::string& filepath) {
                 }
             }
             if (w > 0 && h > 0) {
-                if (w * h > 32) {
+                if (w * h > 64) {
                     log_line("  [ERROR] Grid " + std::to_string(w) + "x" + std::to_string(h) +
-                             " (" + std::to_string(w * h) + " cells) exceeds engine 32-cell cap in " + filepath);
+                             " (" + std::to_string(w * h) + " cells) exceeds 64-cell modloader cap in " + filepath);
                     return false;
                 }
                 ov.has_grid = true;
@@ -382,9 +384,9 @@ bool load_fort_file(const std::string& mod_name, const std::string& filepath) {
             m.y = static_cast<int16_t>(tm.get("y").as_int());
             ov.turret_mounts.push_back(m);
         }
-        if (ov.turret_mounts.size() > 4) {
-            log_line("  [WARN] Clamping turret_mounts to engine cap of 4 in " + filepath);
-            ov.turret_mounts.resize(4);
+        if (ov.turret_mounts.size() > 8) {
+            log_line("  [WARN] Clamping turret_mounts to engine cap of 8 in " + filepath);
+            ov.turret_mounts.resize(8);
         }
     }
 
@@ -1301,6 +1303,59 @@ int32_t __fastcall hook_fort_shop_load_save(redcon::FortShopEntry* self, void* /
 }
 
 // ---------------------------------------------------------------------------
+// 64-Slot Bypass: Expand Fort [32] Arrays + Static Scratch Globals to 64
+// ---------------------------------------------------------------------------
+void expand_static_scratch_arrays_to_64() {
+    auto*& fort_scratch = *reinterpret_cast<redcon::GameArray**>(g_engine.base + redcon::rva::kStaticFortScratch);
+    if (fort_scratch && fort_scratch->length < 64) {
+        g_engine.assign_ref(fort_scratch, g_engine.new_ptr_array(64));
+        log_line("Expanded static Fort scratch buffer (dword_5FC5A4) from 32 to 64.");
+    }
+    auto*& ai_scratch = *reinterpret_cast<redcon::GameArray**>(g_engine.base + redcon::rva::kStaticAiScratch);
+    if (ai_scratch && ai_scratch->length < 64) {
+        g_engine.assign_ref(ai_scratch, g_engine.new_u32_array(64));
+        log_line("Expanded static AI scratch buffer (dword_5FC6B0) from 32 to 64.");
+    }
+}
+
+int32_t __fastcall hook_fort_ctor(void* self, void* /*edx*/) {
+    auto orig = reinterpret_cast<redcon::FnFortCtor>(g_trampoline_fort);
+    int32_t ret = orig(self);
+    if (self) {
+        auto* raw = static_cast<uint8_t*>(self);
+        // Expand Fort's 4 fixed [32] arrays to [64]
+        g_engine.assign_ref(*reinterpret_cast<redcon::GameArray**>(raw + 132), g_engine.new_ptr_array(64));
+        g_engine.assign_ref(*reinterpret_cast<redcon::GameArray**>(raw + 136), g_engine.new_byte_array(64));
+        g_engine.assign_ref(*reinterpret_cast<redcon::GameArray**>(raw + 148), g_engine.new_ptr_array(64));
+        g_engine.assign_ref(*reinterpret_cast<redcon::GameArray**>(raw + 156), g_engine.new_ptr_array(64));
+        // Expand the 5 dynamic ArrayList(32) backing arrays (list->items at +16)
+        static const int kListOffsets[5] = {160, 180, 204, 208, 460};
+        for (int off : kListOffsets) {
+            auto* lst = *reinterpret_cast<uint8_t**>(raw + off);
+            if (lst) {
+                auto*& backing = *reinterpret_cast<redcon::GameArray**>(lst + 16);
+                if (backing && backing->length < 64) {
+                    g_engine.assign_ref(backing, g_engine.new_ptr_array(64));
+                }
+            }
+        }
+        expand_static_scratch_arrays_to_64();
+    }
+    return ret;
+}
+
+int32_t __fastcall hook_fort_helper_ctor(void* self, void* /*edx*/) {
+    auto orig = reinterpret_cast<redcon::FnFortHelperCtor>(g_trampoline_helper);
+    int32_t ret = orig(self);
+    if (self) {
+        auto* raw = static_cast<uint8_t*>(self);
+        g_engine.assign_ref(*reinterpret_cast<redcon::GameArray**>(raw + 92), g_engine.new_ptr_array(64));
+        g_engine.assign_ref(*reinterpret_cast<redcon::GameArray**>(raw + 96), g_engine.new_u32_array(64));
+    }
+    return ret;
+}
+
+// ---------------------------------------------------------------------------
 // Generic Verified 5-Byte x86 Trampoline Installer (Prologue: 55 8B EC 6A FF)
 // ---------------------------------------------------------------------------
 bool install_5byte_hook(uintptr_t base, uintptr_t rva, void* hook_fn, uint8_t*& out_trampoline, const char* label) {
@@ -1367,6 +1422,12 @@ BOOL CALLBACK init_modloader_cb(PINIT_ONCE, PVOID, PVOID*) {
     install_5byte_hook(base, redcon::rva::kFortShopLoadSave,
                        reinterpret_cast<void*>(&hook_fort_shop_load_save),
                        g_trampoline_save, "FortShopEntry::loadSave");
+    install_5byte_hook(base, redcon::rva::kFortCtor,
+                       reinterpret_cast<void*>(&hook_fort_ctor),
+                       g_trampoline_fort, "Fort::Fort (64-slot bypass)");
+    install_5byte_hook(base, redcon::rva::kFortHelperCtor,
+                       reinterpret_cast<void*>(&hook_fort_helper_ctor),
+                       g_trampoline_helper, "FortHelper::ctor (64-slot bypass)");
     return TRUE;
 }
 
