@@ -4,8 +4,6 @@ A patcher for your own copy of **REDCON v2.2.0** on Android. You supply your apk
 
 Once installed, it runs side-by-side with your regular game as **REDMOD** (`net.hexage.redmod`), and uses the exact same `.json` mod files as the PC versions.
 
-> **Important:** This patcher **only works on modified/unlocked/modded apk** of REDCON v2.2.0—it will **not** work on an unmodified, original one.
-
 ## What's included
 
 - `classes2.dex`: The compiled `RedconModLoader` and `RedconGids` code.

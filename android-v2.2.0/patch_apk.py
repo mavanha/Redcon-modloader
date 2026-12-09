@@ -15,6 +15,7 @@ import subprocess
 import sys
 import tempfile
 import zipfile
+import re
 
 PATCHER_DIR = pathlib.Path(__file__).resolve().parent
 CLASSES2_DEX = PATCHER_DIR / "classes2.dex"
@@ -257,6 +258,14 @@ def patch_base_apk(in_apk: pathlib.Path, out_apk: pathlib.Path,
         if old not in txt:
             raise RuntimeError(f"64-cell patch pattern not found for {label}")
         path.write_text(txt.replace(old, new, 1), encoding="utf-8")
+
+	tk = smali_dir / "mojo" / "Toolkit.smali"
+	if tk.exists():
+	    pat = r'(const-string v2, "719ed6613f886cd052eb298dac3d80be"\s+sget-object v5, Lc1/a;->y:Ljava/lang/String;\s+invoke-virtual \{v2, v5\}, Ljava/lang/String;->equals\(Ljava/lang/Object;\)Z\s+move-result v2\s+)(?:if-nez v2, :cond_2e1\s+invoke-virtual \{v1\}, Landroid/app/Activity;->finish\(\)V\s+goto :goto_330|goto/16 :goto_330)'
+	    txt, n = re.subn(pat, r"\1goto/16 :goto_330", tk.read_text("utf-8"), 1)
+	    if not n:
+	        raise RuntimeError("unsupported REDCON version?")
+	    tk.write_text(txt, "utf-8")
 
     print("  3/4 Reassembling classes.dex & aligning APK...")
     patched_dex1 = work_dir / "classes.dex"
