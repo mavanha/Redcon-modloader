@@ -4,6 +4,7 @@ Serves redcon_fort_editor.html and allows direct load/save to mods/<mod>/forts/*
 """
 
 import http.server
+import io
 import json
 import os
 import re
@@ -13,6 +14,7 @@ import sys
 import threading
 import urllib.parse
 import webbrowser
+import zipfile
 import zlib
 
 PORT = 8765
@@ -48,6 +50,13 @@ def detect_game_dir() -> str:
             return cand
     return SCRIPT_DIR
 
+
+def is_apk_file(path: str) -> bool:
+    return bool(path) and os.path.isfile(path) and path.lower().endswith((".apk", ".xapk"))
+
+
+ARG_PATH = sys.argv[1] if len(sys.argv) > 1 else ""
+EXPLICIT_APK = os.path.abspath(ARG_PATH) if is_apk_file(ARG_PATH) else ""
 
 GAME_DIR = detect_game_dir()
 MODS_DIR = os.path.join(GAME_DIR, "mods")
@@ -108,6 +117,103 @@ def load_v2_media_assets(game_dir: str):
 
 
 V2_SPRITE0_WEBP, V2_SPRITE_RECTS = load_v2_media_assets(GAME_DIR)
+
+def parse_v2_media_bytes(mf_bytes: bytes, tx_bytes: bytes, rs_bytes: bytes):
+    """Parse sprite00.webp and sprite atlas UVs from v2.2.0 mf / tx.pk / rs.pk bytes."""
+    raw_mf = zlib.decompress(mf_bytes[8:])
+
+    sp_pos = raw_mf.find(b"\x00\x08sprite00")
+    if sp_pos < 0:
+        return None, None
+    sp_off, sp_sz = struct.unpack_from(">II", raw_mf, sp_pos + 10)
+    webp_bytes = tx_bytes[sp_off:sp_off + sp_sz]
+    if not (webp_bytes[:4] == b"RIFF" and webp_bytes[8:12] == b"WEBP"):
+        return None, None
+
+    at_pos = raw_mf.rfind(b"\x00\x05atlas\x00\x04.rsc")
+    if at_pos < 0:
+        return webp_bytes, None
+    at_off, at_sz = struct.unpack_from(">II", raw_mf, at_pos + 13)
+    atlas_chunk = rs_bytes[at_off:at_off + at_sz]
+    raw_atlas = zlib.decompress(atlas_chunk[8:])
+
+    s_pos = raw_atlas.find(b"\x00\x06sprite")
+    if s_pos < 0:
+        return webp_bytes, None
+    pos = s_pos + 8
+    _fmt, _flg, npages = struct.unpack_from(">BBH", raw_atlas, pos)
+    pos += 4 + npages * 4
+    nrects = struct.unpack_from(">H", raw_atlas, pos)[0]
+    pos += 2
+    rects = [struct.unpack_from(">HHHHH", raw_atlas, pos + i * 10) for i in range(nrects)]
+    return webp_bytes, rects
+
+
+def load_v2_assets_from_apk(apk_path: str):
+    """Extract sprite00.webp and atlas UVs directly from an Android .apk / .xapk."""
+    try:
+        with zipfile.ZipFile(apk_path, "r") as zf:
+            names = set(zf.namelist())
+            if {"assets/mf", "assets/tx.pk", "assets/rs.pk"}.issubset(names):
+                return parse_v2_media_bytes(
+                    zf.read("assets/mf"), zf.read("assets/tx.pk"), zf.read("assets/rs.pk")
+                )
+            # Split-APK bundle check nested .apk entries
+            for n in zf.namelist():
+                if n.lower().endswith(".apk"):
+                    with zipfile.ZipFile(io.BytesIO(zf.read(n)), "r") as inner:
+                        inames = set(inner.namelist())
+                        if {"assets/mf", "assets/tx.pk", "assets/rs.pk"}.issubset(inames):
+                            return parse_v2_media_bytes(
+                                inner.read("assets/mf"), inner.read("assets/tx.pk"), inner.read("assets/rs.pk")
+                            )
+    except Exception as exc:
+        print(f"[WARN] Failed to read APK '{apk_path}': {exc}")
+    return None, None
+
+
+def load_v2_media_assets(game_dir: str):
+    """
+    Load v2.2.0 WebP sprite sheet + atlas UVs from either:
+      1. A dragged-and-dropped / CLI .apk / .xapk file
+      2. A PC v2.2.0 media/ folder (media/mf, media/tx.pk, media/rs.pk)
+      3. An .apk file placed in the editor/ or repo folder (when no PC game dir is present)
+    """
+    if EXPLICIT_APK:
+        webp, rects = load_v2_assets_from_apk(EXPLICIT_APK)
+        if webp is not None:
+            return webp, rects, f"APK ({os.path.basename(EXPLICIT_APK)})"
+
+    if os.path.isfile(os.path.join(game_dir, "res", "sprite0.png")):
+        return None, None, "v1.3.0 res/sprite0.png"
+
+    mf_path = os.path.join(game_dir, "media", "mf")
+    tx_path = os.path.join(game_dir, "media", "tx.pk")
+    rs_path = os.path.join(game_dir, "media", "rs.pk")
+    if os.path.isfile(mf_path) and os.path.isfile(tx_path) and os.path.isfile(rs_path):
+        try:
+            with open(mf_path, "rb") as f1, open(tx_path, "rb") as f2, open(rs_path, "rb") as f3:
+                webp, rects = parse_v2_media_bytes(f1.read(), f2.read(), f3.read())
+            if webp is not None:
+                return webp, rects, "v2.2.0 media/tx.pk"
+        except Exception as exc:
+            print(f"[WARN] Failed to read v2.2.0 media/ pack: {exc}")
+
+    # Fallback: check for any .apk placed next to the editor or in its parent folder
+    for folder in (SCRIPT_DIR, os.path.dirname(SCRIPT_DIR)):
+        if not os.path.isdir(folder):
+            continue
+        for fn in sorted(os.listdir(folder)):
+            cand = os.path.join(folder, fn)
+            if is_apk_file(cand):
+                webp, rects = load_v2_assets_from_apk(cand)
+                if webp is not None:
+                    return webp, rects, f"APK ({fn})"
+
+    return None, None, ""
+
+
+V2_SPRITE0_WEBP, V2_SPRITE_RECTS, ASSET_SOURCE = load_v2_media_assets(GAME_DIR)
 
 
 def strip_json_comments(text: str) -> str:
@@ -253,6 +359,14 @@ if __name__ == "__main__":
         print(f"Editor dir: {SCRIPT_DIR}")
         print(f"Game dir:   {GAME_DIR}")
         print(f"Mods dir:   {MODS_DIR}")
+        if V2_SPRITE0_WEBP is not None:
+            print(f"Assets:     {ASSET_SOURCE} (sprite00.webp, {len(V2_SPRITE_RECTS or [])} sprite rects)")
+        elif ASSET_SOURCE:
+            print(f"Assets:     {ASSET_SOURCE}")
+        else:
+            print("[WARN] No REDCON textures found (res/sprite0.png, media/tx.pk, or .apk)!")
+            print('       Drag-and-drop a REDCON folder or .apk onto Launch_Fort_Editor.bat,')
+            print('       or run: python fort_editor_server.py "/path/to/REDCON_or_apk"')
         print("Press Ctrl+C to stop.")
         threading.Timer(0.6, lambda: webbrowser.open(url)).start()
         try:

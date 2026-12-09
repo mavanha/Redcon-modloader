@@ -1,8 +1,8 @@
 # REDCON Fort ModLoader
 
-A mod loader for **REDCON** supporting both **PC v1.3.0 (32-bit)** and **PC v2.2.0 (64-bit)** that lets you edit any vanilla player or enemy fortress, or add brand-new playable fortresses to the layouts menu.
+A mod loader for **REDCON** supporting **PC v1.3.0 (32-bit)**, **PC v2.2.0 (64-bit)**, and **Android v2.2.0** that lets you edit any vanilla player or enemy fortress, or add brand-new playable fortresses to the layouts menu.
 
-Everything is done with plain text (`.json`) files inside a `mods/` folder. You do not need to patch `Redcon.exe` or unpack the game's data files, and **the exact same mod `.json` files work on both v1.3.0 and v2.2.0**.
+Everything is done with plain text (`.json`) files inside a `mods/` folder. You do not need to unpack the game's data files, and **the exact same mod `.json` files work on PC v1.3.0, v2.2.0, and Android v2.2.0**.
 
 ## What it can do
 
@@ -27,6 +27,9 @@ To uninstall, simply delete `d3d11.dll`.
 4. Start the game normally.
 
 To uninstall, delete the modded `CrashRpt1402.dll` and rename your backup back to `CrashRpt1402.dll`.
+
+### REDCON v2.2.0 (Android)
+See [android-v2.2.0/README.md](android-v2.2.0/README.md) for the universal APK patcher (`patch.bat` / `patch_apk.py`). It patches your own `.apk` or `.xapk` to install side-by-side as **REDMOD** (`net.hexage.redmod`), loading mods from `/Android/media/net.hexage.redmod/mods/`.
 
 If a mod isn't showing up, open `mods/modloader.log` in Notepad to see what loaded and if there were any typos in your files.
 

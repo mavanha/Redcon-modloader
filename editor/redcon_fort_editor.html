@@ -1951,14 +1951,14 @@ document.getElementById('btnLoadVanilla').onclick = () => {
   // Load grid (full v2 data if available, otherwise allocate gw x gh empty grid)
   if (Array.isArray(sc.grid) && sc.grid.length) {
     state.rows = Math.min(8, sc.grid.length);
-    state.cols = Math.min(32, Math.max(...sc.grid.map(s => s.length)));
+    state.cols = Math.min(8, Math.max(...sc.grid.map(s => s.length)));
     state.grid = sc.grid.slice(0, state.rows).map(s => {
       const arr = s.split('').slice(0, state.cols);
       while (arr.length < state.cols) arr.push('.');
       return arr;
     });
   } else if (sc.gw > 0 && sc.gh > 0) {
-    state.cols = Math.min(32, sc.gw);
+    state.cols = Math.min(8, sc.gw);
     state.rows = Math.min(8, sc.gh);
     state.grid = Array.from({length: state.rows}, () => Array(state.cols).fill('Y'));
   }

@@ -7,6 +7,13 @@
 *.lib
 *.bak
 *.zip
+*.apk
+*.apks
+*.xapk
+*.jar
+*.keystore
+*.jks
+android-v2.2.0/work/
 
 # Runtime logs & auto-exported scene cache
 mods/modloader.log
