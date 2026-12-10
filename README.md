@@ -29,7 +29,9 @@ To uninstall, simply delete `d3d11.dll`.
 To uninstall, delete the modded `CrashRpt1402.dll` and rename your backup back to `CrashRpt1402.dll`.
 
 ### REDCON v2.2.0 (Android)
-See [android-v2.2.0/README.md](android-v2.2.0/README.md) for the universal APK patcher (`patch.bat` / `patch_apk.py`). It patches your own `.apk` or `.xapk` to install side-by-side as **REDMOD** (`net.hexage.redmod`), loading mods from `/Android/media/net.hexage.redmod/mods/`.
+Download **`redmod-patcher.apk`** and tap **Use installed REDCON** → **Create and install REDMOD** to patch directly on your phone (or use the PC scripts in [android-v2.2.0/README.md](android-v2.2.0/README.md) for `.apk`/`.xapk` files). 
+
+It installs side-by-side as **REDMOD** (`net.hexage.redmod`), loading mods from `/Android/media/net.hexage.redmod/mods/`.
 
 If a mod isn't showing up, open `mods/modloader.log` in Notepad to see what loaded and if there were any typos in your files.
 

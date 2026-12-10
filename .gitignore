@@ -13,7 +13,10 @@
 *.jar
 *.keystore
 *.jks
+*.pkcs8
 android-v2.2.0/work/
+android-v2.2.0/xdelta-patcher/work/
+android-v2.2.0/xdelta-patcher/private/
 
 # Runtime logs & auto-exported scene cache
 mods/modloader.log
