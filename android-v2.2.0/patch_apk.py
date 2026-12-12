@@ -11,6 +11,7 @@ import argparse
 import os
 import pathlib
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
@@ -113,6 +114,42 @@ def ensure_sign_helper(jadx_jar: pathlib.Path, work_dir: pathlib.Path) -> pathli
     return sign_cls_dir
 
 
+def clear_required_split_types(axml: bytes) -> bytes:
+    """Set android:requiredSplitTypes (0x0101064e) to the empty string index from
+    android:splitTypes (0x0101064f) so base.apk + arm64 split installs without a DPI split."""
+    rmap = axml.find(struct.pack("<H", 0x0180))
+    idx_req = axml.find(struct.pack("<I", 0x0101064E))
+    idx_spt = axml.find(struct.pack("<I", 0x0101064F))
+    if rmap < 0 or idx_req < 0 or idx_spt < 0:
+        return axml
+    req_name = (idx_req - rmap - 8) // 4
+    spt_name = (idx_spt - rmap - 8) // 4
+
+    def find_attr(nidx):
+        pat = struct.pack("<I", nidx)
+        pos = rmap
+        while True:
+            i = axml.find(pat, pos)
+            if i < 0:
+                return None
+            if i >= 4 and i + 16 <= len(axml):
+                ns, nm, rawv, sz, r0, dt, val = struct.unpack_from("<IIIHBBI", axml, i - 4)
+                if sz == 8 and dt == 3:
+                    return (i - 4, rawv)
+            pos = i + 4
+
+    req_hit = find_attr(req_name)
+    spt_hit = find_attr(spt_name)
+    if not req_hit or not spt_hit:
+        return axml
+    req_off, _ = req_hit
+    _, empty_str_idx = spt_hit
+    buf = bytearray(axml)
+    struct.pack_into("<I", buf, req_off + 8, empty_str_idx)
+    struct.pack_into("<I", buf, req_off + 16, empty_str_idx)
+    return bytes(buf)
+
+
 def write_aligned_apk(in_apk: pathlib.Path, out_apk: pathlib.Path,
                       dex1: pathlib.Path | None = None, dex2: pathlib.Path | None = None):
     with zipfile.ZipFile(in_apk, "r") as zin, zipfile.ZipFile(out_apk, "w") as zout:
@@ -148,6 +185,8 @@ def write_aligned_apk(in_apk: pathlib.Path, out_apk: pathlib.Path,
                 new_pkg = "net.hexage.redmod".encode("utf-16le") + b"\x00\x00"
                 if old_pkg in data:
                     data = data.replace(old_pkg, new_pkg, 1)
+                if dex1 is not None:
+                    data = clear_required_split_types(data)
             elif name == "resources.arsc":
                 old_lbl = b"\x06\x06REDCON\x00"
                 new_lbl = b"\x06\x06REDMOD\x00"
