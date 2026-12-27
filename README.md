@@ -2,7 +2,7 @@
 
 A mod loader for **REDCON** supporting **PC v1.3.0 (32-bit)**, **PC v2.2.0 (64-bit)**, and **Android v2.2.0** that lets you edit any vanilla player or enemy fortress, or add brand-new playable fortresses to the layouts menu.
 
-Everything is done with plain text (`.json`) files inside a `mods/` folder. You do not need to unpack the game's data files, and **the exact same mod `.json` files work on PC v1.3.0, v2.2.0, and Android v2.2.0**.
+The same fort JSON files work on all three versions. You can build a fort in the [PC editor](editor/README.md) or on your phone in [REDMOD Manager](android-v2.2.0/README.md). Neither requires unpacking the game files.
 
 ## What it can do
 
@@ -29,13 +29,22 @@ To uninstall, simply delete `d3d11.dll`.
 To uninstall, delete the modded `CrashRpt1402.dll` and rename your backup back to `CrashRpt1402.dll`.
 
 ### REDCON v2.2.0 (Android)
-Download **`redmod-patcher.apk`** and tap **Use installed REDCON** → **Create and install REDMOD** to patch directly on your phone (or use the PC scripts in [android-v2.2.0/README.md](android-v2.2.0/README.md) for `.apk`/`.xapk` files). 
+1. With REDCON installed, open `redmod-manager.apk` on your phone and install it.
+2. In the manager, tap **Use installed REDCON**, then **Create and install REDMOD**. Your original game stays installed.
+3. Launch **REDMOD** once to load the vanilla templates. Then go back to **Manage mods** and choose **Import** for a ZIP, folder or JSON file, or **New fort** to build your own.
+4. Restart REDMOD after changing your mods.
 
-It installs side-by-side as **REDMOD** (`net.hexage.redmod`), loading mods from `/Android/media/net.hexage.redmod/mods/`.
+See the [Android guide](android-v2.2.0/README.md) for updates, backups and manual installation.
 
-If a mod isn't showing up, open `mods/modloader.log` in Notepad to see what loaded and if there were any typos in your files.
+## Making your first fort
 
-## Installing or disabling mods
+On Windows, drag your REDCON folder onto `editor/Launch_Fort_Editor.bat`. On Android, open **Manage mods** and tap **New fort**.
+
+Try **Templates** to start with a fort you know. If you only want its background and walls, choose **Base Scene** to keep your current layout. Use **Walls** to move individual pieces.
+
+To send a whole pack to a friend, save your changes first. Use **Share** in the PC editor or **Share ZIP** in the Android manager.
+
+## Installing or disabling mods manually
 
 Each mod lives in its own folder inside `mods/`. To install someone else's mod, drop their folder into `mods/` so it looks like this:
 
@@ -201,7 +210,7 @@ The `(x, y)` you put in `turret_mounts` is where the bottom of the turret sits:
 
 If you just want your fort to look decent without doing any pixel math, set `"copy_scene_from"` to a similar-sized vanilla fort and turn on `"auto_silhouette": true`. You can skip this whole section.
 
-If you want to build a completely custom outer shape by hand: REDCON doesn't use single full-fortress pictures. Every fort in the game is stitched together from black cutout pieces stored in `res/sprite0.png`. There is no visual editor included here, so you place pieces by typing their coordinates in JSON.
+If you want to build a completely custom outer shape by hand: REDCON doesn't use single full-fortress pictures. Every fort in the game is stitched together from black cutout pieces stored in `res/sprite0.png`. You can arrange these pieces in the editor's **Walls** mode or enter their coordinates in JSON.
 
 It uses the exact same **96x96 per grid cell** coordinate system as `turret_mounts`:
 - Top-left of your grid is `(0, 0)`.

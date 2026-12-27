@@ -8,6 +8,7 @@ Distributes zero copyrighted game files. Patches the user's own legally obtained
 """
 
 import argparse
+from manager_manifest import add_manager_access
 import os
 import pathlib
 import shutil
@@ -186,7 +187,7 @@ def write_aligned_apk(in_apk: pathlib.Path, out_apk: pathlib.Path,
                 if old_pkg in data:
                     data = data.replace(old_pkg, new_pkg, 1)
                 if dex1 is not None:
-                    data = clear_required_split_types(data)
+                    data = add_manager_access(clear_required_split_types(data))
             elif name == "resources.arsc":
                 old_lbl = b"\x06\x06REDCON\x00"
                 new_lbl = b"\x06\x06REDMOD\x00"
@@ -298,13 +299,13 @@ def patch_base_apk(in_apk: pathlib.Path, out_apk: pathlib.Path,
             raise RuntimeError(f"64-cell patch pattern not found for {label}")
         path.write_text(txt.replace(old, new, 1), encoding="utf-8")
 
-	tk = smali_dir / "mojo" / "Toolkit.smali"
-	if tk.exists():
-	    pat = r'(const-string v2, "719ed6613f886cd052eb298dac3d80be"\s+sget-object v5, Lc1/a;->y:Ljava/lang/String;\s+invoke-virtual \{v2, v5\}, Ljava/lang/String;->equals\(Ljava/lang/Object;\)Z\s+move-result v2\s+)(?:if-nez v2, :cond_2e1\s+invoke-virtual \{v1\}, Landroid/app/Activity;->finish\(\)V\s+goto :goto_330|goto/16 :goto_330)'
-	    txt, n = re.subn(pat, r"\1goto/16 :goto_330", tk.read_text("utf-8"), 1)
-	    if not n:
-	        raise RuntimeError("unsupported REDCON version?")
-	    tk.write_text(txt, "utf-8")
+    tk = smali_dir / "mojo" / "Toolkit.smali"
+    if tk.exists():
+        pat = r'(const-string v2, "719ed6613f886cd052eb298dac3d80be"\s+sget-object v5, Lc1/a;->y:Ljava/lang/String;\s+invoke-virtual \{v2, v5\}, Ljava/lang/String;->equals\(Ljava/lang/Object;\)Z\s+move-result v2\s+)(?:if-nez v2, :cond_2e1\s+invoke-virtual \{v1\}, Landroid/app/Activity;->finish\(\)V\s+goto :goto_330|goto/16 :goto_330)'
+        txt, n = re.subn(pat, r"\1goto/16 :goto_330", tk.read_text("utf-8"), 1)
+        if not n:
+            raise RuntimeError("unsupported REDCON version?")
+        tk.write_text(txt, "utf-8")
 
     print("  3/4 Reassembling classes.dex & aligning APK...")
     patched_dex1 = work_dir / "classes.dex"

@@ -117,6 +117,12 @@ public final class RedconModLoader {
         if (sInitialized) return;
         sInitialized = true;
         try {
+            try {
+                Context ctx = mojo.Platform.C;
+                VanillaExporter.export(ctx != null ? ctx : c1.a.a, FORTS_BY_ID);
+            } catch (Throwable e) {
+                Log.w(TAG, "Vanilla export unavailable: " + e);
+            }
             runModLoader();
         } catch (Throwable t) {
             log("[ERROR] Unhandled exception in RedconModLoader: " + t);
@@ -226,13 +232,21 @@ public final class RedconModLoader {
 
     private static FortOverride parseFortFile(String modName, File file) {
         try {
-            JSONObject root = new JSONObject(readTextFile(file));
+            return parseFort(modName, file.getName(), new JSONObject(readTextFile(file)));
+        } catch (Exception e) {
+            log("  [ERROR] Cannot read " + file.getName() + ": " + e);
+            return null;
+        }
+    }
+
+    private static FortOverride parseFort(String modName, String source, JSONObject root) {
+        try {
             FortOverride ov = new FortOverride();
             ov.modName = modName;
             ov.newPlayerFort = root.optBoolean("new_player_fort", false);
             ov.targetId = root.has("target") ? root.optString("target", "") : root.optString("id", "");
             if (ov.targetId.length() == 0) {
-                log("  [ERROR] Missing target/id in " + file.getName());
+                log("  [ERROR] Missing target/id in " + source);
                 return null;
             }
             if (root.has("parent_family")) ov.parentFamily = root.optInt("parent_family", -1);
@@ -293,7 +307,7 @@ public final class RedconModLoader {
                 }
                 if (w > 0 && h > 0) {
                     if (w * h > 64) {
-                        log("  [ERROR] Grid " + w + "x" + h + " exceeds expanded 64-cell cap in " + file.getName());
+                        log("  [ERROR] Grid " + w + "x" + h + " exceeds expanded 64-cell cap in " + source);
                         return null;
                     }
                     ov.hasGrid = true;
@@ -330,7 +344,7 @@ public final class RedconModLoader {
                     if (rm == null) continue;
                     int gid = parseGid(rm.opt("room"));
                     if (gid == 0) {
-                        log("  [WARN] Unknown room ID \"" + rm.opt("room") + "\" in " + file.getName());
+                        log("  [WARN] Unknown room ID \"" + rm.opt("room") + "\" in " + source);
                         continue;
                     }
                     RoomOverride ro = new RoomOverride();
@@ -352,7 +366,7 @@ public final class RedconModLoader {
                     if (tw == null) continue;
                     int gid = parseGid(tw.opt("tower"));
                     if (gid == 0) {
-                        log("  [WARN] Unknown tower ID \"" + tw.opt("tower") + "\" in " + file.getName());
+                        log("  [WARN] Unknown tower ID \"" + tw.opt("tower") + "\" in " + source);
                         continue;
                     }
                     TowerOverride to = new TowerOverride();
@@ -372,13 +386,13 @@ public final class RedconModLoader {
 
             return ov;
         } catch (Exception e) {
-            log("  [ERROR] Failed to parse " + file.getName() + ": " + e);
+            log("  [ERROR] Failed to parse " + source + ": " + e);
             return null;
         }
     }
 
     // Exact Java port of o3.s0.Q's FortSetup layout compiler
-    private static void compileFortLayout(o3.z0 z) {
+    static void compileFortLayout(o3.z0 z) {
         if (z == null || z.u > 0 || z.m == null || z.m.u == null) return;
         m3.j[] items = z.m.u;
         int minX = Integer.MAX_VALUE, minY = Integer.MAX_VALUE;
@@ -552,8 +566,9 @@ public final class RedconModLoader {
             node.e = (short) p.z;
             node.f = p.sx;
             node.g = p.sy;
-            node.h = 1.0f;
-            node.i = (float) (p.rot * Math.PI / 180.0);
+            double radians = Math.toRadians(p.rot);
+            node.h = (float) Math.cos(radians);
+            node.i = (float) Math.sin(radians);
             node.j = setup.s + p.x;
             node.k = setup.t + p.y;
             node.l = p.color;
@@ -713,7 +728,6 @@ public final class RedconModLoader {
                             if (ov != null) {
                                 overrides.put(ov.targetId, ov);
                                 if (ov.newPlayerFort) {
-                                    newPlayerForts.add(ov);
                                     log("  Registered NEW player fort \"" + ov.targetId + "\"");
                                 } else {
                                     log("  Loaded fort override for \"" + ov.targetId + "\"");
@@ -725,6 +739,35 @@ public final class RedconModLoader {
                     log("[ERROR] Failed to read manifest in " + folder.getName() + ": " + e);
                 }
             }
+        }
+
+        // A missing manager, old patcher or different signing key must not block local mods.
+        try {
+            Context context = mojo.Platform.C;
+            if (context == null) context = c1.a.a;
+            JSONArray rows = context == null ? new JSONArray() : redcon.shared.FortStore.fetch(context);
+            for (int i = 0; i < rows.length(); i++) {
+                try {
+                    JSONObject row = rows.getJSONObject(i);
+                    if (!row.getBoolean("enabled")) continue;
+                    String id = row.getString("id");
+                    FortOverride ov = parseFort("REDMOD Manager", id, row.getJSONObject("fort"));
+                    if (ov == null || !id.equals(ov.targetId)) continue;
+                    if (overrides.containsKey(id)) {
+                        log("  Skipping duplicate manager fort " + id);
+                        continue;
+                    }
+                    overrides.put(id, ov);
+                    log("  Loaded manager fort " + id);
+                } catch (Exception e) {
+                    log("  Skipping manager entry " + i + ": " + e);
+                }
+            }
+        } catch (Exception e) {
+            log("Manager unavailable: " + e);
+        }
+        for (FortOverride ov : overrides.values()) {
+            if (ov.newPlayerFort) newPlayerForts.add(ov);
         }
 
         log("Total active fort overrides: " + overrides.size() + " (new player forts: " + newPlayerForts.size() + ")");

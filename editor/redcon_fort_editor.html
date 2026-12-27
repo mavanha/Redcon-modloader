@@ -656,11 +656,8 @@
       </div>
 
       <div class="field">
-        <label>Base Fort (copy_scene_from)</label>
-        <div style="display:flex;gap:4px;">
-          <select id="sceneDonorSelect" style="flex:1;min-width:0;"></select>
-          <button id="btnLoadVanilla" style="white-space:nowrap;" title="Load this vanilla fort's grid, stats, rooms, turrets, perks, and walls">Load Vanilla</button>
-        </div>
+        <label for="sceneDonorSelect">Base Scene</label>
+        <select id="sceneDonorSelect" title="Use this scene without replacing your layout"></select>
       </div>
 
       <div class="field" style="flex-direction:row;align-items:center;gap:6px">
@@ -679,7 +676,7 @@
           <div style="display:flex;justify-content:space-between;align-items:center;gap:4px;">
             <label id="silCountLabel">Wall Pieces (0)</label>
             <div style="display:flex;gap:4px;">
-              <button id="btnCloneDonorSil" style="padding:2px 6px;font-size:11px;" title="Copy base fort walls into editable pieces">Copy Base Walls</button>
+              <button id="btnCloneDonorSil" style="padding:2px 6px;font-size:11px;" title="Copy base scene walls into editable pieces">Copy Base Walls</button>
               <button id="btnClearSil" style="padding:2px 6px;font-size:11px;">Clear</button>
             </div>
           </div>
@@ -709,7 +706,7 @@
           <label for="clearStockTurrets" style="margin:0;cursor:pointer;color:var(--text);font-size:11px;">No turrets (clear stock)</label>
         </div>
         <div id="turretList" style="display:flex;flex-direction:column;gap:4px;font-size:11px;color:var(--muted)">
-          Using base fort mounts.
+          Using base scene mounts.
         </div>
       </div>
 
@@ -902,7 +899,7 @@ function cellAllowsMask(cellType, tileMask) {
   return (b & tileMask) !== 0;
 }
 
-function canPlaceRoom(roomId, x, y) {
+function canPlaceRoom(roomId, x, y, ignore=null) {
   const spec = ROOM_BY_ID[roomId];
   if (!spec) return false;
   if (x < 0 || y < 0 || x + spec.w > state.cols || y + spec.h > state.rows) return false;
@@ -917,6 +914,7 @@ function canPlaceRoom(roomId, x, y) {
     }
   }
   for (const r of state.rooms) {
+    if (r === ignore) continue;
     const rs = ROOM_BY_ID[r.room] || { w: 1, h: 1 };
     const overlap = !(x + spec.w <= r.x || r.x + rs.w <= x || y + spec.h <= r.y || r.y + rs.h <= y);
     if (overlap) return false;
@@ -1475,7 +1473,7 @@ function renderStage() {
       pin.style.left = (tx * pxScale) + 'px';
       pin.style.top = ((ty + dyOffset) * pxScale) + 'px';
       pin.textContent = `S${idx+1}`;
-      pin.title = `Base fort turret ${idx+1} — check "No turrets" or place your own to replace`;
+      pin.title = `Base scene turret ${idx+1} — check "No turrets" or place your own to replace`;
       stage.appendChild(pin);
     });
   }
@@ -1685,7 +1683,7 @@ function renderTurretList() {
   if (!state.turrets.length) {
     box.innerHTML = document.getElementById('clearStockTurrets').checked
       ? 'No turrets.'
-      : 'Using base fort mounts.';
+      : 'Using base scene mounts.';
     return;
   }
   box.innerHTML = '';
@@ -1933,9 +1931,7 @@ document.getElementById('silSearch').addEventListener('input', renderSilPalette)
 document.getElementById('silTabFeatured').onclick = () => { state.silFilterAll = false; renderSilPalette(); };
 document.getElementById('silTabAll').onclick = () => { state.silFilterAll = true; renderSilPalette(); };
 document.getElementById('btnClearSil').onclick = () => { state.silhouette = []; clearSilSelection(); renderStage(); };
-document.getElementById('btnLoadVanilla').onclick = () => {
-  const fortId = document.getElementById('sceneDonorSelect').value ||
-                 (document.getElementById('fortMode').value === 'override' ? document.getElementById('targetFortSelect').value : '');
+function loadVanillaFort(fortId) {
   if (!fortId) return;
   const sc = SCENES[fortId];
   if (!sc) {
@@ -1948,6 +1944,7 @@ document.getElementById('btnLoadVanilla').onclick = () => {
   const isNew = document.getElementById('fortMode').value === 'new';
   const baseName = sc.name || (DATA.forts.find(f => f.id === fortId)?.name) || fortId;
 
+  clearSilSelection();
   // Load grid (full v2 data if available, otherwise allocate gw x gh empty grid)
   if (Array.isArray(sc.grid) && sc.grid.length) {
     state.rows = Math.min(8, sc.grid.length);
@@ -2011,7 +2008,8 @@ document.getElementById('btnLoadVanilla').onclick = () => {
   document.getElementById('hintText').textContent = Array.isArray(sc.grid)
     ? `Loaded vanilla fort ${fortId} (${state.cols}x${state.rows}, ${state.rooms.length} rooms, ${state.turrets.length} turrets)`
     : `Loaded ${fortId} shape (launch REDCON once with updated DLL to also load vanilla grid/stats/rooms)`;
-};
+  return true;
+}
 
 document.getElementById('btnCloneDonorSil').onclick = () => {
   const { ox, oy, donor } = getGridAnchorGame();
@@ -2048,7 +2046,7 @@ document.getElementById('btnCloneDonorSil').onclick = () => {
   state.selectedSilIdx = -1;
   document.getElementById('replaceSilhouette').checked = true;
   renderStage();
-  document.getElementById('hintText').textContent = `Copied ${cloned.length} wall pieces from base fort.`;
+  document.getElementById('hintText').textContent = `Copied ${cloned.length} wall pieces from base scene.`;
 };
 document.getElementById('colMinus').onclick = () => resizeGrid(state.cols - 1, state.rows);
 document.getElementById('colPlus').onclick  = () => resizeGrid(state.cols + 1, state.rows);
@@ -2164,6 +2162,7 @@ document.getElementById('btnSaveMod').onclick = async () => {
   const mod = document.getElementById('saveModFolder').value.trim() || 'my_custom_fort';
   let file = document.getElementById('saveFileName').value.trim() || 'custom_fort.json';
   if (!file.endsWith('.json')) file += '.json';
+  const savedState=window.editorHistory?.snapshot();
   const res = await fetch('/api/save', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -2171,6 +2170,7 @@ document.getElementById('btnSaveMod').onclick = async () => {
   });
   const data = await res.json();
   if (data.ok) {
+    window.editorHistory?.saved(savedState);
     document.getElementById('hintText').textContent = `Saved directly to mods/${mod}/forts/${file}!`;
     checkLocalServer();
   } else {
@@ -2183,5 +2183,6 @@ renderRoomPalette();
 renderStage();
 checkLocalServer();
 </script>
+<script src="fort_tools.js"></script>
 </body>
 </html>

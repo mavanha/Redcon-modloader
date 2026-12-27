@@ -316,6 +316,26 @@ class FortEditorHandler(http.server.SimpleHTTPRequestHandler):
         return super().do_GET()
 
     def do_POST(self):
+        import fort_packages
+        request = urllib.parse.urlparse(self.path)
+        if request.path in ("/api/pack", "/api/inspect-zip"):
+            try:
+                if request.path == "/api/inspect-zip":
+                    size = int(self.headers.get("Content-Length", "0"))
+                    if not 0 < size <= fort_packages.LIMIT + 1024*1024:
+                        raise ValueError("Invalid ZIP size")
+                    result = fort_packages.inspect_zip(self.rfile.read(size), strip_json_comments)
+                    return self._send_json(200, result)
+                folder = urllib.parse.parse_qs(request.query).get("mod", [""])[0]
+                data = fort_packages.pack(MODS_DIR, folder, strip_json_comments)
+            except Exception as exc:
+                return self._send_json(400, {"error": str(exc)})
+            self.send_response(200)
+            self.send_header("Content-Type","application/zip")
+            self.send_header("Content-Length",str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+            return
         parsed = urllib.parse.urlparse(self.path)
         if parsed.path == "/api/save":
             length = int(self.headers.get("Content-Length", "0"))

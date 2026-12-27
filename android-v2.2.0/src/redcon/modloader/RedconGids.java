@@ -145,6 +145,13 @@ public final class RedconGids {
         MAP.put("perk#wall", 0x0187);
         MAP.put("perk#warmaster", 0x0188);
     }
+    private static final Map<Integer,String> NAMES = new HashMap<>();
+    static {
+        for (Map.Entry<String,Integer> e : MAP.entrySet()) NAMES.put(e.getValue(),e.getKey());
+    }
+    static String name(short gid) {
+        return NAMES.getOrDefault(gid & 65535, "0x"+Integer.toHexString(gid & 65535));
+    }
     public static int resolve(String id) {
         if (id == null) return 0;
         Integer v = MAP.get(id);

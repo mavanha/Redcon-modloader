@@ -79,7 +79,7 @@ public class ManifestSigner {
 
 
 def run(cmd):
-    print(">>", " ".join(str(c) for c in cmd))
+    print(">>", cmd[0])
     res = subprocess.run([str(c) for c in cmd], capture_output=True, text=True)
     if res.stdout.strip():
         print(res.stdout.strip())
@@ -285,7 +285,7 @@ def main():
     manifest = {
         "formatVersion": 1,
         "minimumPatcherVersion": 1,
-        "build": {"modBuild": "redmod-v2.2.0-1", "protocol": 1},
+        "build": {"modBuild": "redmod-v2.2.0-4", "protocol": 1},
         "supported": {"minSdk": 29, "abis": ["arm64-v8a"]},
         "limits": {
             "maxInputBytes": 67108864,
@@ -333,12 +333,19 @@ def main():
     for f in mp_java.glob("*.java"):
         txt = f.read_text(encoding="utf-8")
         if f.name == "MainActivity.java":
-            txt = txt.replace('"REDCON PvP Patcher"', '"REDMOD Patcher"')
+            anchor = "root.addView(cancelButton, full(dp(54)));"
+            if anchor not in txt:
+                raise RuntimeError("Manager button insertion point missing")
+            txt = txt.replace(anchor, anchor + '\n        root.addView(button("Manage mods", v -> startActivity(new android.content.Intent(this, FortManager.class))), full(dp(54)));')
+            txt = txt.replace('"REDCON PvP Patcher"', '"REDMOD Manager"')
             txt = txt.replace('"Create and install PvP"', '"Create and install REDMOD"')
             txt = txt.replace(
                 '"Patching stays on this phone. The result installs as a separate unofficial app; the official game and its saves are not changed."',
                 '"Patching stays on this phone. REDMOD installs side-by-side (net.hexage.redmod); your official REDCON app and saves are untouched.\\n\\nDrop mods into: Android/media/net.hexage.redmod/mods/"'
             )
+            txt = txt.replace("REDCON PvP", "REDMOD").replace(" PvP ", " REDMOD ")
+            txt = txt.replace("Drop mods into: Android/media/net.hexage.redmod/mods/",
+                              "For vanilla templates, update REDMOD once, launch it, then open Manage mods.")
         elif f.name == "InstallResultReceiver.java":
             txt = txt.replace("com.bytes14.redconpvp.patcher.INSTALL_RESULT", "com.redcon.modloader.patcher.INSTALL_RESULT")
             txt = txt.replace("REDCON PvP installed successfully.", "REDMOD installed! Launch REDMOD once to create Android/media/net.hexage.redmod/mods/")
@@ -361,6 +368,39 @@ def main():
         (src_dir / f.name).write_text(txt, encoding="utf-8")
 
     # 6. Compile Java -> classes.dex
+    here = pathlib.Path(__file__).resolve().parent
+    for source in [here.parent / "shared" / "FortStore.java", *(here / "manager").glob("*.java")]:
+        shutil.copyfile(source, src_dir / source.name)
+
+    # Adapt the same public HTML used by the desktop editor at build time.
+    editor = here.parent.parent / "editor"
+    assets = bundle_dir / "editor"
+    assets.mkdir()
+    shutil.copyfile(here / "manager/mobile.js", assets / "mobile.js")
+    shutil.copyfile(editor / "fort_tools.js", assets / "fort_tools.js")
+    shutil.copyfile(editor / "fort_editor_data.js", assets / "fort_editor_data.js")
+    html = (editor / "redcon_fort_editor.html").read_text(encoding="utf-8")
+    html = html.replace(" (run game once to load vanilla walls)", "")
+    html = html.replace("Math.max(0.5, Math.min(2.0,", "Math.max(0.3, Math.min(2.0,")
+    start = html.index('<script src="fort_scenes_data.js"')
+    end = html.index("</script>", start) + len("</script>")
+    html = html[:start] + """<script>
+    window.REDCON_SCENES=JSON.parse(Library.scenes());
+    const knownForts=new Set(window.REDCON_DATA.forts.map(f=>f.id));
+    for(const [id,scene] of Object.entries(window.REDCON_SCENES)){
+        if(!knownForts.has(id))window.REDCON_DATA.forts.push({id,name:scene.name||id});
+    }
+    const mobileRects=JSON.parse(Library.rects());
+    for(const sp of window.REDCON_DATA.sprites){
+        const r=mobileRects[sp.rect];
+        if(r)[sp.x,sp.y,sp.w,sp.h]=r;
+    }
+    </script>""" + html[end:]
+    html = html.replace("checkLocalServer();\n</script>", "</script>\n<script src=\"mobile.js\"></script>")
+    if 'src="mobile.js"' not in html:
+        raise ValueError("Desktop editor bootstrap changed")
+    (assets / "index.html").write_text(html, encoding="utf-8")
+
     cls_dir = work / "java_classes"
     if cls_dir.exists():
         shutil.rmtree(cls_dir)
@@ -394,9 +434,10 @@ def main():
     manifest_xml.write_text("""<?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.redcon.modloader.patcher"
-    android:versionCode="1"
-    android:versionName="1.0.0">
+    android:versionCode="10"
+    android:versionName="1.7.0">
     <uses-sdk android:minSdkVersion="29" android:targetSdkVersion="35" />
+    <permission android:name="com.redcon.modloader.patcher.READ_FORTS" android:protectionLevel="signature" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <queries>
         <package android:name="net.hexage.redcon" />
@@ -406,9 +447,20 @@ def main():
         android:allowBackup="false"
         android:extractNativeLibs="false"
         android:icon="@drawable/patcher_icon"
-        android:label="REDMOD Patcher"
+        android:label="REDMOD Manager"
         android:supportsRtl="true"
         android:theme="@style/AppTheme">
+        <provider android:name="com.bytes14.redconpvp.patcher.FortProvider"
+            android:authorities="com.redcon.modloader.patcher.forts"
+            android:permission="com.redcon.modloader.patcher.READ_FORTS"
+            android:exported="true" android:grantUriPermissions="false" />
+        <activity android:name="com.bytes14.redconpvp.patcher.FortEditor" android:exported="false"
+            android:screenOrientation="sensorLandscape" android:windowSoftInputMode="adjustResize"
+            android:configChanges="orientation|screenSize|keyboardHidden" />
+        <provider android:name="com.bytes14.redconpvp.patcher.ZipShare"
+            android:authorities="com.redcon.modloader.patcher.exports"
+            android:exported="false" android:grantUriPermissions="true" />
+        <activity android:name="com.bytes14.redconpvp.patcher.FortManager" android:exported="false" android:configChanges="orientation|screenSize|keyboardHidden" />
         <activity
             android:name="com.bytes14.redconpvp.patcher.MainActivity"
             android:exported="true"
@@ -445,7 +497,7 @@ def main():
 
     # 9. Sign (v2+v3)
     aligned_apk = work / "aligned.apk"
-    run([bt / f"zipalign{exe}", "-f", "-p", "4", unaligned_apk, aligned_apk])
+    run([bt / f"zipalign{exe}", "-f", "-P", "16", "4", unaligned_apk, aligned_apk])
     out_apk = args.out.resolve()
     run([
         bt / f"apksigner{ext}", "sign",
